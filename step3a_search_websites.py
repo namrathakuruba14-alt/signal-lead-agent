@@ -90,7 +90,10 @@ def run_search(queries, settings, token):
         json=actor_input,
         timeout=60,
     )
-    response.raise_for_status()
+    if response.status_code >= 400:
+        # Show Apify's own explanation (it never contains the token).
+        raise SystemExit(f"Apify refused the request (code {response.status_code}): "
+                         f"{response.text[:500]}\nNothing was run and nothing was charged.")
     run = response.json()["data"]
     print(f"  Apify run started, waiting for it to finish...")
 

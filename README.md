@@ -128,11 +128,44 @@ Why the rest of the later 349 were "not found" (a company can have more than one
 | Site asked programs not to visit (robots.txt) | 2 |
 | Other errors | 12 |
 
+## Step 3a, part 2: finding websites by search (Apify)
+
+**Why:** guessing only works when the web address looks like the legal name. Of 449 companies, 354 were left with no website.
+
+**What it does** (`step3a_search_websites.py`): for a company the guessing method missed, it searches for "company name + city + state", drops results from sites that are never a company's own website, and puts up to three remaining results through the **same verification as the guessing method**: the site must show the company's name and its location, and the matching text is saved. Otherwise the company stays "not found".
+
+**How the search is done, stated plainly:** the script calls **Apify's official API**. Apify is a paid web-data platform, and its own actor (Google Search Results Scraper, maintained by Apify) collects the search results. This pipeline does not contact Google itself, and this is not a Google API.
+
+**Cost:** on Apify's free plan ($5 of credit a month, no card), one search costs $0.0045. All 354 missing companies would cost about $1.60. Every run carries a spending cap set in the settings file. The API token lives in the `.env` file, which is never uploaded.
+
+**The skip list:** results from 23 sites (social networks, review sites, directories, government and news sites) are dropped and never visited. The list is in the settings file.
+
+**Test on 20 companies:**
+
+| | |
+|---|---|
+| Companies searched | 20 |
+| Websites newly verified | 2 (10%) |
+| Apify credit used | $0.086 (19 result pages charged) |
+
+**Why 18 stayed "not found":**
+
+| Reason | Companies |
+|--------|-----------|
+| Search found what is probably the company's own site, but the strict check did not pass: the site uses a brand name instead of the legal name, or does not show the address | about 7 |
+| The likely site could not be read (security certificate problem, or it refused automated visitors) | about 3 |
+| The search results were directories, maps and news, with no company site in the first three usable results | about 7 |
+| No search results at all | 1 |
+
+**What this shows:** search does find sites that guessing cannot. One of the two verified is G L Mezzetta Inc at mezzetta.com, the exact example of a miss given earlier. But the bottleneck has moved from *finding* a candidate site to *proving* it is the right one. The proof rule (legal name plus address on the page) is strict on purpose, and it was not loosened for this test.
+
+**Status:** tested on 20 companies only. It has not been run on the rest, and Steps 3b to 7 have not been re-run with these results.
+
 ## Known limitation and next improvement
 
 **Limitation:** guessing only works when a company's web address looks like its legal name. It can't find "G L Mezzetta Inc" at mezzetta.com, or a company that trades under a brand name. This was the largest group of misses (143 of the 449 companies). The pipeline therefore continues with the 95 companies that have a verified website, which is fewer than needed to be sure of 50 fits.
 
-**Next improvement:** add a search service as a second way to find candidate addresses, feeding into the *same* verification. The verification wouldn't change, so accuracy would stay the same while coverage goes up. It isn't built because the search services designed for programs currently need a paid plan or a card on file, and this project is free-only for now.
+**Next improvement, now started:** a search service as a second way to find candidate addresses, feeding into the *same* verification. This is built and tested on 20 companies using Apify's free plan (see the section above). The first test verified 10%, so search alone is not the whole answer.
 
 ## Step 3b in detail: reading the websites
 
@@ -408,6 +441,7 @@ The settings file is currently set up for this test:
 | `step1_source.py` | Step 1: runs whichever source the settings file names and saves the list |
 | `step2_clean.py` | Step 2: merges repeated rows into one row per company |
 | `step3a_find_websites.py` | Step 3a: guesses each company's website and verifies it |
+| `step3a_search_websites.py` | Step 3a part 2: finds websites by search through Apify's API, then verifies them the same way |
 | `step3b_collect_pages.py` | Step 3b part 1: saves page text from each verified website |
 | `step3b_prepare_reading.py` | Step 3b part 2: bundles saved pages into reading batches |
 | `step3b_fill_columns.py` | Step 3b part 3: quote check, keyword match, final columns |
@@ -449,4 +483,5 @@ The settings file is currently set up for this test:
 - **Step 6:** Looked for a named contact at 11 companies using only their own websites. Found one for 3 (2 operations, 1 founder), each with a checked quote. Real names stay in `data/`; the repo has a redacted sample.
 - **Certification fix:** Added full certification names to the keyword list after one was missed; re-ran the flags. One company lost its wrong top-priority mark.
 - **Step 7:** Scored and ranked the final 10 companies by fixed rules, with reasons and evidence for each. Final list in `data/`, redacted sample in `sample_output/`.
+- **Search test (Apify):** Added a search-based website finder using Apify's official API and a 23-site skip list. Tested on 20 missed companies: 2 newly verified, $0.086 of free credit used. Not yet run on the rest.
 - **Swappable source:** Moved the FDA code into a plug-in so a new market can use a different source by changing one line in the settings file.
