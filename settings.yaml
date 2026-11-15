@@ -88,6 +88,47 @@ find_website:
   # the legal address)
   extra_pages_per_site: 4
 
+  # ----- Second way to find a website: search (Step 3a, part 2) -----
+  # For companies the guessing method missed, the pipeline can run a web
+  # search for "company name + city + state" through Apify's official
+  # API, then put the results through the SAME verification as above.
+  # Needs an Apify API token in the .env file (never in this file).
+  search:
+    # The Apify actor that collects the search results. Maintained by Apify.
+    actor: "apify~google-search-scraper"
+    # Safety cap: Apify stops the run if it would cost more than this.
+    max_charge_usd_per_run: 0.25
+    # How many companies to search in one run.
+    companies_per_run: 20
+    # How many search results to verify per company, at most.
+    results_to_check_per_company: 3
+    # Search results from these sites are never a company's own website,
+    # so they are dropped before verification. They are never visited.
+    skip_sites:
+      - "facebook.com"
+      - "instagram.com"
+      - "linkedin.com"
+      - "x.com"
+      - "twitter.com"
+      - "youtube.com"
+      - "reddit.com"
+      - "pinterest.com"
+      - "yelp.com"
+      - "tripadvisor.com"
+      - "amazon.com"
+      - "walmart.com"
+      - "fda.gov"
+      - "usda.gov"
+      - "wikipedia.org"
+      - "bloomberg.com"
+      - "dnb.com"
+      - "zoominfo.com"
+      - "opencorporates.com"
+      - "bizapedia.com"
+      - "mapquest.com"
+      - "yellowpages.com"
+      - "bbb.org"
+
 # ---------- 1e. WHICH pages do we save from each website? ----------
 # Step 3b saves the text of the home page plus ONE page of each kind
 # below, if the site has it. A page is recognised by these words in its
