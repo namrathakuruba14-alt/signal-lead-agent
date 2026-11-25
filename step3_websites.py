@@ -58,7 +58,7 @@ def credit_used(tok):
     return d["current"]["monthlyUsageUsd"], d["limits"]["maxMonthlyUsageUsd"]
 
 
-def apify_search(queries, ws, tok):
+def apify_search(queries, ws, tok, full=False):
     h = {"Authorization": f"Bearer {tok}"}
     body = {"queries": "\n".join(queries), "maxPagesPerQuery": 1, "countryCode": "us", "languageCode": "en",
             "mobileResults": False, "includeUnfilteredResults": False, "saveHtml": False,
@@ -77,7 +77,8 @@ def apify_search(queries, ws, tok):
         raise SystemExit(f"Apify run ended with status {run['status']}.")
     items = requests.get(f"{APIFY}/datasets/{run['defaultDatasetId']}/items", headers=h,
                          params={"format": "json", "clean": "true"}, timeout=120).json()
-    res = {i.get("searchQuery", {}).get("term", ""): [o.get("url", "") for o in i.get("organicResults", [])]
+    res = {i.get("searchQuery", {}).get("term", ""):
+           (i.get("organicResults", []) if full else [o.get("url", "") for o in i.get("organicResults", [])])
            for i in items}
     return res, run.get("usageTotalUsd"), run.get("chargedEventCounts")
 
