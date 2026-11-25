@@ -41,8 +41,16 @@ def norm_title(t):
     return re.sub(r"[^a-z0-9]+", " ", t.lower()).strip()
 
 
+GENERIC_TAIL = {"systems", "security", "software", "technologies", "technology", "labs", "ai", "networks", "group"}
+
+
 def norm_company(n):
-    return re.sub(r"[^a-z0-9]+", "", SUFFIX.sub("", n.lower()))
+    """Key used to spot the same company under two names:
+    "Mitek" = "Mitek Systems", "AIR" = "AIR Security", "MIND" = "Mind"."""
+    words = re.sub(r"[^a-z0-9 ]+", " ", SUFFIX.sub("", n.lower())).split()
+    while len(words) > 1 and words[-1] in GENERIC_TAIL:
+        words.pop()
+    return "".join(words)
 
 
 def age_days(yyyymmdd):

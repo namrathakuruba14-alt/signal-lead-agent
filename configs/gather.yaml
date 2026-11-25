@@ -122,6 +122,33 @@ scoring:
 fit_check:
   question: "Is this a B2B cybersecurity, cloud or AI-security company in the US, mid-size or larger, with a marketing function, that is not an existing Gather customer?"
 
+website_search:              # step 3: find each company's site with a web search
+  actor: "apify~google-search-scraper"   # Apify, paid per search (free monthly credit)
+  sector_word: "cybersecurity"   # added to every query: "<company> cybersecurity"
+  max_searches: 100              # hard cap per run, set by you
+  max_charge_usd_per_run: 0.50   # Apify's own spending cap (its minimum)
+  results_to_check: 3            # top non-skipped results verified per company
+  retry_first: [Check Point Software, Abnormal AI, Armadin, Harmonic Security, AIR, Disseqt AI]   # failed with guessing
+  skip_sites:                    # never a company's own site (news sites from step 1 are added automatically)
+    [linkedin.com, facebook.com, x.com, twitter.com, instagram.com, youtube.com, reddit.com, medium.com,
+     wikipedia.org, crunchbase.com, pitchbook.com, cbinsights.com, tracxn.com, owler.com, zoominfo.com,
+     rocketreach.co, apollo.io, g2.com, gartner.com, glassdoor.com, indeed.com, builtin.com, wellfound.com,
+     github.com, bloomberg.com, reuters.com, techcrunch.com, businesswire.com, prnewswire.com,
+     globenewswire.com, news.google.com, yahoo.com, forbes.com, wsj.com, ycombinator.com, dnb.com]
+
+verification:                # what a homepage must show to count as the company's site
+  # 1. NAME: the company name must be in the page title, og:site_name, the main
+  #    heading (H1) or the copyright line. The matching text is saved as name_quote.
+  # 2. SECTOR: one of these phrases must be in the TOP of the page (title, meta
+  #    description, H1, or the first 1500 characters of text with menus removed).
+  #    The matching text is saved as sector_quote. Edit this list to change the sector.
+  top_chars: 1500
+  sector_terms: [cybersecurity, cyber security, cyber, security platform, ai security, agent security,
+                 data security, cloud security, email security, identity security, identity governance,
+                 access governance, privileged access, secrets management, zero trust, sase, threat,
+                 attack surface, pentest, offensive security, data loss prevention, dlp, product security,
+                 application security, network security, fraud, security engineer]
+
 open_questions:
   - "Website also shows B2C and non-tech customers (Staples, Belk, Einstein Bros). Your notes say focus is B2B cybersecurity and cloud. I followed your notes."
   - "Website pushes a new 'agents / API' offer. Not in your notes, so not used."
