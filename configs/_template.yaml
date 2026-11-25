@@ -1,0 +1,54 @@
+# TEMPLATE for a v2 settings file. Step 0 drafts one of these; you edit it.
+reviewed: false            # set to true after you have read and edited this file
+
+company:                   # the company we are finding leads FOR
+  name: ""
+  url: ""
+  sells: ""                # one line, from the site or your notes
+  source: ""               # URL the line came from, or "from_notes"
+
+icp:                       # the kind of company that should buy
+  summary: ""
+  industries: []
+  regions: []
+  size_note: ""
+  must_be_true: []         # plain-English rules the fit check applies
+
+buyers:
+  decision_roles: []       # title words, strongest first
+  champion_roles: []
+
+exclude_companies: []      # never output these (existing customers etc.)
+
+signals:                   # strongest first. WEAK = tiebreaker only (0 points)
+  - id: ""
+    label: ""
+    strength: strong       # strong | medium | weak
+    phrases: []            # lower-case words a news item / job post would use
+    source_type: news      # news | jobs
+    why_now: ""            # one sentence used in the "why now" line
+
+sources:                   # swappable. Free public sources only.
+  - type: gdelt_news       # free news search, no key, last ~3 months
+    max_per_query: 25
+  # - type: sec_form_d     # OPTIONAL, not enabled: needs a contact email
+
+scoring:
+  points: {strong: 10, medium: 5, weak: 0}
+  fit_bonus: 5
+  contact_bonus: 2
+  weak_tiebreak_only: true
+
+fit_check:
+  question: ""             # the one question the fit check answers per company
+
+open_questions: []         # things the notes and website disagree on
+
+politeness:
+  seconds_between_requests: 6
+  timeout_seconds: 20
+  user_agent: "lead-pipeline-research-bot (polite, low volume)"
+missing_value_text: "not found"
+output:
+  data_folder: "data/<slug>"
+  sample_folder: "sample_output/<slug>"

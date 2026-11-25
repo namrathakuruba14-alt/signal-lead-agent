@@ -485,3 +485,22 @@ The settings file is currently set up for this test:
 - **Step 7:** Scored and ranked the final 10 companies by fixed rules, with reasons and evidence for each. Final list in `data/`, redacted sample in `sample_output/`.
 - **Search test (Apify):** Added a search-based website finder using Apify's official API and a 23-site skip list. Tested on 20 missed companies: 2 newly verified, $0.086 of free credit used. Not yet run on the rest.
 - **Swappable source:** Moved the FDA code into a plug-in so a new market can use a different source by changing one line in the settings file.
+
+---
+
+# v2 (any company) - work in progress
+
+## Source terms and limits (read before running)
+- **Google News RSS** (default news source): free, no key. Google's terms
+  limit the feed to **personal, non-commercial use**. Use it for your own
+  research at low volume (about 8 requests per run, 6 seconds apart). Do not
+  resell the results or run it at scale. It gives headline, publisher and date
+  only, not article text. Its links are Google redirects (they open the real
+  article in a browser); the publisher's site is saved in `publisher_site`.
+- **GDELT** (backup, switched off in the config with `enabled: false`): free
+  and documented, but it blocked this computer with "too many requests"
+  (HTTP 429) even after long pauses. Set `enabled: true` to retry later.
+- **SEC Form D** (optional, not built): free, needs a contact email in each
+  request. Add later if wanted.
+- **Hacker News search**: free, but found nothing on the test lead
+  (Harmonic Security).

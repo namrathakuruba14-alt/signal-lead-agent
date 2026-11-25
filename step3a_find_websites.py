@@ -66,8 +66,8 @@ STATE_NAMES = {
 
 def load_settings():
     """Read settings.yaml and return it as a Python dictionary."""
-    with open("settings.yaml", encoding="utf-8") as f:
-        return yaml.safe_load(f)
+    from config import load_config
+    return load_config()
 
 
 # ----------------------------------------------------------------------

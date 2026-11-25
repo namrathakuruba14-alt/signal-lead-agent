@@ -1,0 +1,136 @@
+# DRAFT by Step 0 (written in-session). Read it, edit it, then set reviewed: true.
+reviewed: true
+
+company:
+  name: "Gather"
+  url: "https://www.gatherhq.com/"
+  sells: "Buyer research (AI-moderated interviews + simulated buyer models) turned into reports, thought leadership and campaign content that brings in leads."
+  source: "https://www.gatherhq.com/ and your notes"
+
+icp:
+  summary: "Mid to large B2B tech companies (mostly US cybersecurity and cloud) with a marketing team that needs fresh buyer evidence to build reports, positioning and campaigns."
+  industries: ["cybersecurity", "cloud infrastructure", "AI security / AI governance", "B2B software"]
+  regions: ["US"]
+  size_note: "100-5000 employees (set by you)"
+  employees_min: 100
+  employees_max: 5000
+  must_be_true:
+    - "B2B company selling to businesses (not consumers)"
+    - "Cybersecurity, cloud or adjacent B2B tech"
+    - "Has a marketing team or is clearly building one"
+    - "Not on the exclusion list"
+
+buyers:
+  decision_roles: ["chief marketing officer", "cmo", "vp marketing", "vice president of marketing", "head of marketing"]
+  champion_roles: ["product marketing manager", "director of product marketing", "content marketing", "demand generation manager", "head of content"]
+
+exclude_companies:   # customers shown on gatherhq.com (source: homepage + /resources/customer-research) and in your notes
+  - Datadog
+  - Fortinet
+  - NetApp
+  - SailPoint
+  - Cyera
+  - Socure
+  - Exterro
+  - Invoca
+  - CloudBolt
+  - Monotype
+  - Envoy
+  - HiddenLayer
+  - Synack
+  - Feroot
+  - AccessHope
+  - Altana
+  - Eclypsium
+  - Ory
+  - Spara
+  - Cover Genius
+  - AirMDR
+  - Customer.io
+  - Lantern
+  - Staples
+  - Quill
+  - Bagel Brands
+  - Einstein Bros
+  - Belk
+  - Empire Today
+  - Gregorys Coffee
+
+signals:
+  - id: new_marketing_leader
+    label: "New CMO or VP Marketing hired"
+    strength: strong
+    source_type: news
+    phrases: ["appoints chief marketing officer", "names chief marketing officer", "hires chief marketing officer", "joins as chief marketing officer", "appoints vp of marketing", "names vice president of marketing", "new cmo", "welcomes chief marketing officer"]
+    max_age_days: 90
+    why_now: "A new marketing leader usually wants a visible win in their first 90 days."
+  - id: marketing_hire_open
+    label: "Hiring a product marketing or content lead"
+    strength: medium
+    source_type: jobs
+    phrases: ["product marketing manager", "director of product marketing", "head of product marketing", "content marketing manager", "head of content", "demand generation manager"]
+    why_now: "They are building the team that needs buyer evidence to work from."
+  - id: funding_round
+    label: "New funding round"
+    strength: medium
+    source_type: news
+    phrases: ["series a", "series b", "series c", "series d", "raises", "funding round", "secures funding"]
+    why_now: "Fresh money comes with pressure to build pipeline and tell a clear story."
+  - id: new_category_launch
+    label: "New product or category launch"
+    strength: medium
+    source_type: news
+    phrases: ["new category", "general availability", "announces new platform"]
+    why_now: "In a new category buyers do not yet know what to think, so buyer research and thought leadership matter most."
+  - id: sales_hiring_spree
+    label: "Big SDR / AE hiring spree"
+    strength: weak          # tiebreaker only, adds 0 points
+    source_type: jobs
+    phrases: ["account executive", "sales development representative", "enterprise account executive", "sdr", "bdr"]
+    why_now: "Sales is scaling, so marketing will be asked for pipeline."
+
+sources:
+  - type: google_news_rss     # free, no key, headlines + dates, last 90 days
+    days: 90
+    max_per_query: 40
+    queries:
+      - '"appoints" "chief marketing officer" cybersecurity'
+      - '"names" "chief marketing officer" cybersecurity'
+      - '"appoints" "vice president of marketing" cybersecurity'
+      - '"series b" cybersecurity raises million'
+      - '"series c" cybersecurity raises million'
+      - '"raises" "AI security" OR "AI governance" funding'
+      - '"new category" cybersecurity'
+      - '"general availability" cybersecurity platform'
+  - type: gdelt_news          # BACKUP. Switched off: it blocked this computer (429). Set enabled: true to retry.
+    enabled: false
+    timespan: "3months"
+    max_per_query: 40
+    queries:
+      - '"chief marketing officer" appoints cybersecurity'
+  - type: ats_jobs            # free public job boards (Greenhouse / Lever / Ashby). Checks companies found above.
+    enrichment: true
+  # - type: sec_form_d        # OPTIONAL, not enabled (needs a contact email)
+
+scoring:
+  points: {strong: 10, medium: 5, weak: 0}
+  fit_bonus: 5
+  contact_bonus: 2
+  weak_tiebreak_only: true
+  signal_max_age_days: 120
+
+fit_check:
+  question: "Is this a B2B cybersecurity, cloud or AI-security company in the US, mid-size or larger, with a marketing function, that is not an existing Gather customer?"
+
+open_questions:
+  - "Website also shows B2C and non-tech customers (Staples, Belk, Einstein Bros). Your notes say focus is B2B cybersecurity and cloud. I followed your notes."
+  - "Website pushes a new 'agents / API' offer. Not in your notes, so not used."
+
+politeness:
+  seconds_between_requests: 6
+  timeout_seconds: 20
+  user_agent: "lead-pipeline-research-bot (polite, low volume)"
+missing_value_text: "not found"
+output:
+  data_folder: "data/gather"
+  sample_folder: "sample_output/gather"
