@@ -504,3 +504,5 @@ The settings file is currently set up for this test:
   request. Add later if wanted.
 - **Hacker News search**: free, but found nothing on the test lead
   (Harmonic Security).
+
+v2 tested on Gather (17 leads). Second test company not done yet.
