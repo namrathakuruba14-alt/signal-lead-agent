@@ -1,0 +1,7 @@
+# HAND-FIX FILE: websites the search missed, added by you.
+# Format:   Company Name: https://www.example.com/
+# The company name must match step 2 exactly. Each site still has to pass
+# the same name + sector check as search results, and is labelled
+# "added by user" in the output. Then run:  python step3_websites.py all
+added: {}
+#  Armadin: https://www.armadin.com/

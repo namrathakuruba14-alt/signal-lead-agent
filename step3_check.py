@@ -69,6 +69,8 @@ def main():
                     row.update(us_status=a.get("us_status", miss), us_quote=a["us_quote"])
                 if on_page(a.get("size_quote", miss), "size_quote"):
                     row["size_quote"] = a["size_quote"]
+                if a.get("same_company") == "unconfirmed":
+                    row.update(status="unconfirmed", note="site found, but nothing ties it to the headline company")
             else:
                 row["note"] = "code quotes not found again on saved pages"
         rows.append(row)

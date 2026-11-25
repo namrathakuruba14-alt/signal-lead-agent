@@ -85,6 +85,7 @@ signals:
   - id: sales_hiring_spree
     label: "Big SDR / AE hiring spree"
     strength: weak          # tiebreaker only, adds 0 points
+    min_count: 5            # a "spree" = at least 5 open sales jobs
     source_type: jobs
     phrases: ["account executive", "sales development representative", "enterprise account executive", "sdr", "bdr"]
     why_now: "Sales is scaling, so marketing will be asked for pipeline."
@@ -160,4 +161,5 @@ politeness:
 missing_value_text: "not found"
 output:
   data_folder: "data/gather"
+  added_websites: "configs/gather_added_websites.yaml"
   sample_folder: "sample_output/gather"

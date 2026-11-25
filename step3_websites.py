@@ -201,11 +201,17 @@ def main():
             for r in csv.DictReader(open(data / "step1_articles.csv", encoding="utf-8")) if r.get("publisher_site")}
     skip = set(ws["skip_sites"]) | news
 
+    added_path = Path(cfg["output"].get("added_websites", ""))
+    added = {}
+    if added_path.is_file():
+        import yaml
+        added = (yaml.safe_load(added_path.read_text(encoding="utf-8")) or {}).get("added") or {}
+
     out_path = data / "step3_websites.csv"
     done = {r["company"]: r for r in csv.DictReader(open(out_path, encoding="utf-8"))} if out_path.exists() else {}
     for c in companies:
         name = c["company"]
-        if name in done and done[name].get("query") == query[name] and done[name]["status"] == "verified":
+        if name in done and done[name].get("query") == query[name] and done[name]["status"] == "verified"                 and done[name].get("found_by") == ("added by user" if name in added else "search"):
             continue                                   # already verified from this search
         urls = raw.get(query[name], [])
         sites, skipped, netloc = [], [], {}
@@ -218,9 +224,13 @@ def main():
             else:
                 sites.append(host)
                 netloc[host] = urlparse(u).netloc.lower()   # fetch exactly as found (keeps "www.")
+        found_by = "search"
+        if name in added:                                    # the user's site replaces the search results
+            host = urlparse(added[name]).netloc.lower().removeprefix("www.")
+            sites, netloc, found_by = [host], {host: urlparse(added[name]).netloc.lower()}, "added by user"
         row = {"company": name, "fit": c["fit"], "query": query[name], "sites_checked": "", "sites_skipped": " ".join(skipped),
                "website": miss, "status": "failed", "reason": "", "name_quote": "", "sector_quote": "", "sector_term": "",
-               "home_file": "", "about_file": "", "about_url": ""}
+               "home_file": "", "about_file": "", "about_url": "", "found_by": found_by}
         reasons = []
         if not urls:
             reasons.append("no search results")
