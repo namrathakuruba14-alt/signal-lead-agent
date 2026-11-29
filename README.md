@@ -526,3 +526,13 @@ ones not processed are listed in `data/<name>/not_processed.csv`.
 - Each run's news results are saved and merged with earlier runs, because Google
   News returns different results from day to day. No web addresses are guessed.
 - Size comes only from stock tickers and Wikipedia, so it is often "not found".
+
+### Wire services checked as a second news source (29 Nov 2026): none added
+- **PR Newswire** has free RSS feeds, but only the latest 20 items per feed
+  (about 14 hours on the main feed) and no keyword or date search. Its terms
+  (https://www.prnewswire.com/terms-of-use/) limit use to personal,
+  noncommercial use and bar database storage without written permission.
+  This pipeline looks for sales leads and saves headlines, so it does not fit.
+- **Business Wire** answers automated requests with HTTP 403 (including
+  robots.txt), so its current terms could not be read in full and it was not
+  added. Ask Business Wire before using its feeds.
