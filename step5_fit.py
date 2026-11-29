@@ -2,7 +2,7 @@
 V2 STEP 5 - FIT RULES (plain code, reads the config)
 ====================================================
 Uses only quote-checked facts from step 3 and step 4. Rules, in order:
-  0. no    "likely too big" from step5_size.py (ticker, or employees above max)
+  0. no    size out of range (step5_size.py: ticker, or employees above max / below min)
   1. drop  page says the company is outside the config regions (non-US quote)
   2. drop  page_fit is "no" (page shows a different sector)
   3. drop  no buying signal that is stronger than "weak" (weak = tiebreak only)
@@ -31,8 +31,8 @@ def main():
             continue
         strong = [s for s in sig if s["company"] == c["company"] and s["strength"] != "weak"]
         sz = size.get(c["company"], {})
-        if sz.get("too_big") == "yes":
-            v, rule = "no", f'rule 0: {sz["too_big_reason"]} ("{sz["size_quote"][:120]}" {sz["size_link"]})'
+        if sz.get("out_of_range") == "yes":
+            v, rule = "no", f'rule 0: {sz["range_reason"]} ("{sz["size_quote"][:120]}" {sz["size_link"]})'
         elif c["us_status"] == "non-US":
             v, rule = "drop", f'rule 1: page says non-US ("{c["us_quote"]}")'
         elif c["page_fit"] == "no":

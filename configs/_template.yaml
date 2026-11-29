@@ -50,10 +50,10 @@ run: {target_leads: 20, first_batch: 30, next_batch: 10, parallel_sites: 8}
 website_search:
   actor: "apify~google-search-scraper"
   sector_word: ""            # added to every website search
-  max_searches: 100
+  max_searches: 15
   usd_per_search: 0.0045
   max_charge_usd_per_run: 0.50
-  results_to_check: 3
+  results_to_check: 5
   skip_sites: [linkedin.com, facebook.com, x.com, twitter.com, instagram.com, youtube.com, reddit.com, wikipedia.org, crunchbase.com, pitchbook.com, zoominfo.com, glassdoor.com, indeed.com, github.com]
 
 verification:

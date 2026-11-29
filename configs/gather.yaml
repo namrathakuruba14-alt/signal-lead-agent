@@ -63,7 +63,7 @@ signals:
     source_type: news
     phrases: ["appoints chief marketing officer", "names chief marketing officer", "hires chief marketing officer", "joins as chief marketing officer", "appoints vp of marketing", "names vice president of marketing", "new cmo", "welcomes chief marketing officer"]
     max_age_days: 90
-    headline_terms: [chief marketing officer, cmo, marketing officer, vp of marketing, vice president of marketing, head of marketing, marketing chief]
+    headline_terms: [chief marketing officer, "chief marketing and", "chief marketing &", cmo, marketing officer, vp of marketing, vice president of marketing, head of marketing, marketing chief]
     why_now: "A new marketing leader usually wants a visible win in their first 90 days."
   - id: marketing_hire_open
     label: "Hiring a product marketing or content lead"
@@ -76,7 +76,7 @@ signals:
     strength: medium
     source_type: news
     phrases: ["series a", "series b", "series c", "series d", "raises", "funding round", "secures funding"]
-    headline_terms: [raises, raise, raised, series a, series b, series c, series d, funding, secures, lands, land, bags, million, valuation, valued at, unicorn]
+    headline_terms: [raises, raise, raised, series a, series b, series c, series d, funding, secures, lands, land, bags, million, valuation, valued at, unicorn, closes, invests]
     why_now: "Fresh money comes with pressure to build pipeline and tell a clear story."
   - id: new_category_launch
     label: "New product or category launch"
@@ -106,6 +106,10 @@ sources:
       - '"raises" "AI security" OR "AI governance" funding'
       - '"new category" cybersecurity'
       - '"general availability" cybersecurity platform'
+      - '"joins as" "chief marketing officer" cybersecurity'
+      - '"new CMO" OR "VP of marketing" "cloud security" OR "identity security" OR "data security"'
+      - '"series a" cybersecurity raises'
+      - '"funding round" "cloud security" OR "application security" raises'
   - type: gdelt_news          # BACKUP. Switched off: it blocked this computer (429). Set enabled: true to retry.
     enabled: false
     timespan: "3months"
@@ -135,10 +139,10 @@ run:
 website_search:              # step 3: find each company's site with a web search
   actor: "apify~google-search-scraper"   # Apify, paid per search (free monthly credit)
   sector_word: "cybersecurity"   # added to every query: "<company> cybersecurity"
-  max_searches: 100              # hard cap per run, set by you
+  max_searches: 15               # new (paid) searches allowed per run
   usd_per_search: 0.0045         # for the estimate (seen: about $0.0043)
   max_charge_usd_per_run: 0.50   # Apify's own spending cap (its minimum)
-  results_to_check: 3            # top non-skipped results verified per company
+  results_to_check: 5            # tried in order until one verifies (up to this many)
   skip_sites:                    # never a company's own site (news sites from step 1 are added automatically)
     [linkedin.com, facebook.com, x.com, twitter.com, instagram.com, youtube.com, reddit.com, medium.com,
      wikipedia.org, crunchbase.com, pitchbook.com, cbinsights.com, tracxn.com, owler.com, zoominfo.com,

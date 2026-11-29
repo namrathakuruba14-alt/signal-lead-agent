@@ -1,5 +1,5 @@
 """
-V2 STEP 5a - SIZE CHECK ("likely too big"), any config
+V2 STEP 5a - SIZE CHECK (too big / too small), any config
 ======================================================
 For every confirmed company, in this order, stopping at the first that works:
   1. TICKER   a saved page or a news headline shows a stock ticker
@@ -9,7 +9,8 @@ For every confirmed company, in this order, stopping at the first that works:
               website matches the company's verified website. The infobox
               "num_employees" line is the size quote.
   3. otherwise size = "not found". Never guessed. (No paid size search.)
-Too big = a ticker, or an employee number above the config's employees_max.
+Out of range = a ticker, or a known employee number above employees_max or
+below employees_min in the config. "not found" is never dropped.
 Output: <data>/step5_size.csv. Called by run.py.
 """
 import csv
@@ -82,14 +83,26 @@ def wiki_check(name, website, cfg):
     return None, None, None, answered
 
 
-FIELDS = ["company", "size", "size_number", "size_source", "size_quote", "size_link", "too_big", "too_big_reason"]
+FIELDS = ["company", "size", "size_number", "size_source", "size_quote", "size_link", "out_of_range", "range_reason"]
+
+
+def size_problem(number, emin, emax):
+    """Reason if a KNOWN employee number is outside the config range, else None."""
+    if number in ("", None):
+        return None
+    if emax and int(number) > emax:
+        return f"likely too big: {number} employees > {emax}"
+    if emin and int(number) < emin:
+        return f"likely too small: {number} employees < {emin}"
+    return None
 
 
 def run(cfg, names):
     """Size check for these confirmed companies; adds to step5_size.csv."""
     data = Path(cfg["output"]["data_folder"])
     miss = cfg["missing_value_text"]
-    emax = (cfg.get("icp") or {}).get("employees_max")
+    icp = cfg.get("icp") or {}
+    emin, emax = icp.get("employees_min"), icp.get("employees_max")
     evidence = {r["company"]: json.loads(r["evidence_json"])
                 for r in csv.DictReader(open(data / "step2_companies.csv", encoding="utf-8"))}
     sites = {r["company"]: r for r in csv.DictReader(open(data / "step3_websites.csv", encoding="utf-8"))}
@@ -102,14 +115,14 @@ def run(cfg, names):
     for c in confirmed:
         name, s = c["company"], sites[c["company"]]
         row = {"company": name, "size": miss, "size_number": "", "size_source": miss, "size_quote": miss,
-               "size_link": miss, "too_big": "no", "too_big_reason": ""}
+               "size_link": miss, "out_of_range": "no", "range_reason": ""}
         texts = [((data / "step3_pages" / s[k]).read_text(encoding="utf-8"),
                   s["website"] if k == "home_file" else s["about_url"]) for k in ("home_file", "about_file") if s[k]]
         texts += [(e["title"], e["url"]) for e in evidence.get(name, [])]
         t = ticker_check(name, texts)
         if t:
             row.update(size="public company", size_source="ticker", size_quote=t[0], size_link=t[1],
-                       too_big="yes", too_big_reason="likely too big: public company")
+                       out_of_range="yes", range_reason="likely too big: public company")
         else:
             key = f"{name}|{c['website']}"
             hit = saved.get(key)
@@ -122,9 +135,9 @@ def run(cfg, names):
                     saved_path.write_text(json.dumps(saved), encoding="utf-8")
             if n is not None:
                 row.update(size=f"{n} employees", size_number=n, size_source="Wikipedia", size_quote=q, size_link=link)
-        if row["size_number"] != "" and emax and int(row["size_number"]) > emax:
-            row.update(too_big="yes",
-                       too_big_reason=f"likely too big: {row['size_number']} employees > {emax} ({row['size_source']})")
+        reason = size_problem(row["size_number"], emin, emax)
+        if reason:
+            row.update(out_of_range="yes", range_reason=f"{reason} ({row['size_source']})")
         rows.append(row)
         print(name, "| size:", row["size"], flush=True)
     with open(path, "w", newline="", encoding="utf-8") as f:

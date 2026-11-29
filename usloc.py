@@ -8,6 +8,10 @@ Only these shapes count, so a customer's city or a privacy notice that says
   2. headquarters wording          "headquartered in Atlanta", "US HQ ..."
   3. an offices list               "Our Offices Dallas"
   4. "<US place>-based" / "<US place> cybersecurity startup"
+  5. the company about itself      "is a U.S.-based ...", "we're hiring in
+                                    Munich and San Francisco"
+  6. a locations list              "Where We Work ... United States",
+                                    "offices across the UK, EU, US"
 It will miss other wordings; then the location stays "not found".
 """
 import re
@@ -25,17 +29,23 @@ CITIES = ("San Francisco|New York|Austin|Boston|Seattle|Palo Alto|Atlanta|Chicag
 ABBR = ("AL|AK|AZ|AR|CA|CO|CT|DE|FL|GA|HI|ID|IL|IN|IA|KS|KY|LA|ME|MD|MA|MI|MN|MS|MO|MT|NE|NV|NH|NJ|NM|NY|NC|ND|"
         "OH|OK|OR|PA|RI|SC|SD|TN|TX|UT|VT|VA|WA|WV|WI|WY|DC")
 PLACE = rf"(?:{CITIES}|{STATES})"
+COUNTRY = r"(?:United States|USA|U\.S\.A?\.?|US)(?![A-Za-z])"
 
 ADDRESS = re.compile(rf"\b[A-Z][a-zA-Z]+(?:[ ][A-Z][a-zA-Z]+)?,\s(?:{ABBR})\s\d{{5}}\b")
-HQ = re.compile(rf"(?i:\bheadquarter(?:s|ed)?\b|\bUS HQ\b)[^.!?]{{0,60}}?\b{PLACE}\b")
+HQ = re.compile(rf"(?i:\bheadquarter(?:s|ed)?\b|\bUS HQ\b)[^.!?]{{0,60}}?\b(?:{PLACE}\b|{COUNTRY})")
 OFFICES = re.compile(rf"(?i:\boffices\b)[ :\-]{{1,4}}\b{PLACE}\b")
 BASED = re.compile(rf"\b{PLACE}(?:-based|\s+(?:cybersecurity\s+|cyber\s+|AI security\s+|security\s+)?startup)")
+
+SELF = re.compile(rf"\b(?i:is|we are|we['\u2019]re) (?i:an?) (?:U\.S\.|US|USA)-based\b"
+                  rf"|\b(?i:we['\u2019]re|we are) (?i:growing|hiring|based|located) in\b[^.!?]{{0,60}}?\b{PLACE}\b")
+LIST = re.compile(rf"(?i:\bwhere we work\b|\bour locations\b)[^!?]{{0,200}}?\bUnited States\b"
+                  rf"|(?i:\boffices (?:across|in)\b)[^.!?]{{0,60}}?\b{COUNTRY}")
 
 
 def find_us(text):
     """Returns the exact words that state a US location, or None."""
     text = " ".join(text.split())
-    for rx in (HQ, ADDRESS, OFFICES, BASED):
+    for rx in (HQ, ADDRESS, OFFICES, BASED, SELF, LIST):
         m = rx.search(text)
         if m:
             return m.group(0)

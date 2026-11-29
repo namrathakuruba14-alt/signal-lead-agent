@@ -521,5 +521,8 @@ ones not processed are listed in `data/<name>/not_processed.csv`.
 
 - Different websites are checked at the same time; the same site gets one
   request at a time, 5 seconds apart. Pages are reused for 14 days.
-- Searches are saved and never paid for twice. No web addresses are guessed.
+- Searches are saved and never paid for twice (up to 15 new per run, after you
+  approve). `--finish` ranks what is processed and searches nothing more.
+- Each run's news results are saved and merged with earlier runs, because Google
+  News returns different results from day to day. No web addresses are guessed.
 - Size comes only from stock tickers and Wikipedia, so it is often "not found".

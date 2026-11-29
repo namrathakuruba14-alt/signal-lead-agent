@@ -137,6 +137,14 @@ class Run:
         path = self.data / "step5_fit.csv"
         return sum(r["verdict"] in ("fit", "maybe") for r in read_csv(path)) if path.exists() else 0
 
+    def within_cap(self, web, todo, size, cap_left):
+        """The next companies, in order, that fit inside the remaining search cap."""
+        chunk = []
+        for c in todo:
+            if len(web.searches_needed(self.cfg, chunk + [c])) <= cap_left and len(chunk) < size:
+                chunk.append(c)
+        return chunk
+
     def batch(self):
         import step3_websites as web
         todo = [c for c in self.candidates() if c["company"] not in self.s["processed"]]
@@ -148,18 +156,26 @@ class Run:
         need = len(web.searches_needed(self.cfg, chunk))
         ws = self.cfg["website_search"]
         left = self.s["approved"] - self.s["searched"]
-        if need > left:
+        if need > ws["max_searches"] - self.s["searched"] or need > left:
             cap_left = ws["max_searches"] - self.s["searched"]
             if need > cap_left:
-                return self.finish(f"search cap of {ws['max_searches']} per run reached")
+                chunk = self.within_cap(web, todo, size, cap_left)
+                if not chunk:
+                    return self.finish(f"search cap of {ws['max_searches']} per run reached")
+                need = len(web.searches_needed(self.cfg, chunk))
+            if need <= left:
+                return self.start_batch(web, chunk, left)
             all_need = min(len(web.searches_needed(self.cfg, todo)), cap_left)
             price = ws["usd_per_search"]
             self.pause("approval", "waiting for approval")
             print(f"PAUSE (approval): this batch needs {need} new searches (about ${need * price:.2f}).\n"
                   f"All {len(todo)} remaining companies would need at most {all_need} (about ${all_need * price:.2f}).\n"
                   f"Cap per run: {ws['max_searches']}. To allow N in total this run: "
-                  f"--approve-searches N (at least {self.s['searched'] + need}).")
+                  f"--approve-searches N (at least {self.s['searched'] + need}), or --finish to stop here.")
             return False
+        return self.start_batch(web, chunk, left)
+
+    def start_batch(self, web, chunk, left):
         self.resumed()                      # records the time spent waiting for approval
         self.s["batch"] += 1
         n = self.s["batch"]
@@ -285,6 +301,10 @@ def main():
         if run.s["stage"] == "done":
             run.s["stage"] = "batch"
     run.save()
+    if a.new:
+        ws = cfg["website_search"]
+        print(f"Cost estimate: at most {ws['max_searches']} new searches this run "
+              f"(about ${ws['max_searches'] * ws['usd_per_search']:.2f}). Nothing is paid until you approve.")
     if run.s["stage"] == "done":
         print("This run is finished. Use --new for a fresh one, or --target N to process more companies.")
         return
