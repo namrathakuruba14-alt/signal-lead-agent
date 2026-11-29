@@ -5,6 +5,7 @@ RUN THE WHOLE PIPELINE (v2) WITH ONE COMMAND
     python run.py configs/gather.yaml                       continue after a pause
     python run.py configs/gather.yaml --approve-searches 40 allow paid searches
     python run.py configs/gather.yaml --target 30           process more companies
+    python run.py configs/gather.yaml --finish              rank now, search nothing more
 
 It stops (and says why) in only two situations:
   1. READING: Claude Code reads a short file and writes the answers
@@ -159,6 +160,7 @@ class Run:
                   f"Cap per run: {ws['max_searches']}. To allow N in total this run: "
                   f"--approve-searches N (at least {self.s['searched'] + need}).")
             return False
+        self.resumed()                      # records the time spent waiting for approval
         self.s["batch"] += 1
         n = self.s["batch"]
         self.s["current"] = [c["company"] for c in chunk]
@@ -265,6 +267,7 @@ def main():
     ap.add_argument("--new", action="store_true")
     ap.add_argument("--approve-searches", type=int)
     ap.add_argument("--target", type=int)
+    ap.add_argument("--finish", action="store_true", help="rank what is processed now; search nothing more")
     a = ap.parse_args()
     os.environ["LEAD_CONFIG"] = a.config
     from config import load_config
@@ -284,6 +287,10 @@ def main():
     run.save()
     if run.s["stage"] == "done":
         print("This run is finished. Use --new for a fresh one, or --target N to process more companies.")
+        return
+    if a.finish and run.s["stage"] == "batch":
+        run.resumed()
+        run.finish("stopped by --finish")
         return
     while getattr(run, run.s["stage"])():
         pass
