@@ -10,7 +10,7 @@ Each lead shows ONE buying signal: the strongest, newest one.
 "Why now" is built ONLY from that signal's quote, source and date.
 Output:
   <data>/step7_final_leads.csv                real names (never uploaded)
-  <sample_folder>/final_leads_sample.csv      same rows, person names redacted
+  <sample_folder>/final_leads_sample.csv      same rows, no headline words or person names
 """
 import csv
 import json
@@ -23,6 +23,7 @@ from usloc import find_us
 
 RANK = {"strong": 0, "medium": 1, "weak": 2}
 REDACTED = "[name redacted]"
+HIDDEN = "[headline words kept in the local file]"
 US_OK = {"US", "US office", "US presence"}
 EVENT = {"new_marketing_leader": "New CMO/VP Marketing announced", "funding_round": "Funding round announced",
          "new_category_launch": "Launch announced", "marketing_hire_open": "Marketing role posted",
@@ -91,7 +92,8 @@ def main():
             "buyer_quote": b["buyer_quote"], "buyer_source": b["buyer_source"],
             "why_now": why_now(top, miss),
             "us_location": location,
-            "size": c["size"] if c["size"] == miss else f'{c["size"]} ({c["size_source"]}: "{c["size_quote"][:100]}" {c["size_link"]})',
+            "size": c["size"] if c["size"] == miss else f'{c["size"]} ({c["size_source"]}: "{c["size_quote"][:100]}"'
+                    + (f' {c["size_link"]})' if c["size_link"].startswith("http") else ")"),
             "size_status": c["size_status"], "size_flag": c["size_flag"], "size_clue": c["size_clue"],
             "weak_signals_tiebreak": len(weak), "other_signals": len(mine) - 1,
             "score_reasons": "; ".join(why), "fit_rule": c["verdict_rule"],
@@ -111,9 +113,15 @@ def main():
         w = csv.DictWriter(f, fieldnames=cols); w.writeheader()
         for l in leads:
             r = dict(l)
+            # Headlines can name ANY person, so the public sample carries no headline words at all.
+            r["why_now"] = l["why_now"].split(': "')[0] + f": {HIDDEN}"
+            for k in ("signal_quote", "size_clue", "buyer_quote"):
+                if r[k] not in ("", miss):
+                    r[k] = HIDDEN
+            if r["us_location"].startswith("location from news"):
+                r["us_location"] = f"location from news: {HIDDEN}"
             if r["buyer_name"] != miss:
-                for k in ("buyer_quote", "why_now", "signal_quote", "why_they_fit"):
-                    r[k] = r[k].replace(r["buyer_name"], REDACTED)
+                r["why_they_fit"] = r["why_they_fit"].replace(r["buyer_name"], REDACTED)
                 r["buyer_name"] = REDACTED
             w.writerow(r)
     print(f"{len(leads)} final leads -> {data/'step7_final_leads.csv'} (sample: {sample/'final_leads_sample.csv'})")

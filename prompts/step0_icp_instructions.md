@@ -12,6 +12,10 @@ Rules
 - Signals: rank strong / medium / weak. Each signal needs 4-8 plain
   phrases (lower case) that would appear on a news item or job post, plus
   which source type can show it. WEAK signals never add points (tiebreak only).
+- Each news signal also needs `headline_terms` (single words or short phrases;
+  a headline must contain one to be read).
+- Fill `website_search.sector_word`, `verification.sector_terms` and the news
+  queries under `sources` for this company's buyers.
 - Exclusions: customers named on the site or in the notes.
 - Set `reviewed: false`. The owner flips it to true after editing.
 - Keep it short. No marketing language.

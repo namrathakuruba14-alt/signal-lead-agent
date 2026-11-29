@@ -44,7 +44,7 @@ def main():
     data = Path(cfg["output"]["data_folder"])
     miss = cfg["missing_value_text"]
     roles = cfg["buyers"]["decision_roles"]
-    role_label = "CMO or VP Marketing (from config)"
+    role_label = " / ".join(roles[:3]) + " (from config)"
     sig = list(csv.DictReader(open(data / "step4_signals.csv", encoding="utf-8")))
     sites = {r["company"]: r for r in csv.DictReader(open(data / "step3_websites.csv", encoding="utf-8"))}
     rows = []

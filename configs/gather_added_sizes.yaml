@@ -5,4 +5,5 @@
 # The name must match the lead list exactly. These are labelled "size added by
 # user" and override every other source. Then run:
 #   python run.py configs/gather.yaml --rerank
-added: {}
+added:
+  IRONSCALES: {employees: 182, source: "looked up by user, Nov 2026"}
