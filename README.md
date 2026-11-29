@@ -506,3 +506,20 @@ The settings file is currently set up for this test:
   (Harmonic Security).
 
 v2 tested on Gather (17 leads). Second test company not done yet.
+
+## v2: run it with one command
+
+```
+python run.py configs/gather.yaml --new
+```
+
+It pauses twice-or-more for in-session reading (headline fit check, then a
+name + sector check of each found website) and before any paid search that is
+not already saved (`--approve-searches N`). Run the same command without
+`--new` to continue. `--target N` processes more companies afterwards; the
+ones not processed are listed in `data/<name>/not_processed.csv`.
+
+- Different websites are checked at the same time; the same site gets one
+  request at a time, 5 seconds apart. Pages are reused for 14 days.
+- Searches are saved and never paid for twice. No web addresses are guessed.
+- Size comes only from stock tickers and Wikipedia, so it is often "not found".

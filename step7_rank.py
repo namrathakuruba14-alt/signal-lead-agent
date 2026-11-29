@@ -14,12 +14,12 @@ Output:
 """
 import csv
 import json
-import re
 from datetime import datetime
 from pathlib import Path
 
 from config import load_config
 from step6_buyer import name_from_headline
+from usloc import find_us
 
 RANK = {"strong": 0, "medium": 1, "weak": 2}
 REDACTED = "[name redacted]"
@@ -27,19 +27,6 @@ US_OK = {"US", "US office", "US presence"}
 EVENT = {"new_marketing_leader": "New CMO/VP Marketing announced", "funding_round": "Funding round announced",
          "new_category_launch": "Launch announced", "marketing_hire_open": "Marketing role posted",
          "sales_hiring_spree": "Sales hiring posted"}
-STATES = ("Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|Idaho|"
-          "Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|"
-          "Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|"
-          "North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|"
-          "Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming")
-CITIES = ("San Francisco|New York|Austin|Boston|Seattle|Palo Alto|Atlanta|Chicago|Denver|Dallas|Houston|Columbus|"
-          "Bentonville|Birmingham|Clearwater|Tampa|Miami|Los Angeles|San Diego|San Jose|Sunnyvale|Mountain View|"
-          "Menlo Park|Redwood City|Washington, D.C.|Arlington|Reston|Raleigh|Nashville|Portland|Salt Lake City|"
-          "Pittsburgh|Philadelphia|Baltimore|Detroit|Minneapolis|Phoenix|Silicon Valley|Bay Area")
-# exact headline words like "Columbus-based" or "Seattle cybersecurity startup" (US places only, no guessing)
-US_PLACE = re.compile(rf"\b(?:{CITIES}|{STATES})(?:-based|\s+(?:cybersecurity|cyber|AI security|security)?\s*startup)",)
-
-
 def why_now(top, miss):
     """Fixed parts only: signal type + date + publisher + the exact headline words."""
     d = top["date"]
@@ -76,9 +63,9 @@ def main():
         location, verdict, rule = c["us_quote"], c["verdict"], c["verdict_rule"]
         if c["us_status"] not in US_OK:
             for e in evidence.get(c["company"], []):
-                m = US_PLACE.search(e["title"])
-                if m:
-                    location = f'location from news: "{m.group(0)}" ({e["url"]})'
+                words = find_us(e["title"])
+                if words:
+                    location = f'location from news: "{words}" ({e["url"]})'
                     if c["page_fit"] == "sector match":
                         verdict, rule = "fit", "rule 4: sector match + US location from news"
                     break

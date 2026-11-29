@@ -15,34 +15,31 @@ For each company whose fit is "likely" or "unclear":
               (title, description, H1, first N characters of text with
               menus removed)                -> sector_quote
   4. SAVE the full homepage and About page text (menus removed, footer kept).
-Cost control: max_searches per run (config), Apify's own spending cap per
-run, and the credit used is printed before and after.
-
-Run (PowerShell):
-    $env:LEAD_CONFIG="configs/gather.yaml"
-    python step3_websites.py failed     # only companies that failed before
-    python step3_websites.py all        # everyone not searched yet
+Different sites are checked in parallel; each site gets one request at a time.
+Cost control: run.py shows the estimate and needs your approval; searches are
+saved and never paid for twice. No domains are ever guessed. Called by run.py.
 Output: <data>/step3_websites.csv, step3_search_raw.json, step3_pages/
 """
 import csv
 import json
 import os
 import re
-import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib import robotparser
 from urllib.parse import urljoin, urlparse
 
 import requests
+import yaml
 
 import llm
+import net
 from config import load_config
 from pagetext import clean_page, page_file_text, squash
 
 APIFY = "https://api.apify.com/v2"
 GENERIC_TAIL = {"systems", "security", "software", "technologies", "technology", "labs", "ai", "networks", "group"}
-last_fetch = [0.0]
 
 
 def token():
@@ -83,23 +80,11 @@ def apify_search(queries, ws, tok, full=False):
     return res, run.get("usageTotalUsd"), run.get("chargedEventCounts")
 
 
-def polite_get(url, cfg):
-    gap = time.time() - last_fetch[0]
-    wait = cfg["politeness"]["seconds_between_requests"]
-    if gap < wait:
-        time.sleep(wait - gap)
-    try:
-        return requests.get(url, timeout=cfg["politeness"]["timeout_seconds"],
-                            headers={"User-Agent": cfg["politeness"]["user_agent"]})
-    finally:
-        last_fetch[0] = time.time()
-
-
 def allowed(url, cfg):
     p = urlparse(url)
     rp = robotparser.RobotFileParser()
     try:
-        r = polite_get(f"{p.scheme}://{p.netloc}/robots.txt", cfg)
+        r = net.get(f"{p.scheme}://{p.netloc}/robots.txt", cfg)
         if r.status_code >= 400:
             return True
         rp.parse(r.text.splitlines())
@@ -168,116 +153,134 @@ def slug(n):
     return re.sub(r"[^a-z0-9]+", "", n.lower())
 
 
-def main():
-    mode = sys.argv[1] if len(sys.argv) > 1 else "all"
-    cfg = load_config()
-    ws, ver = cfg["website_search"], cfg["verification"]
+def check_company(c, urls, query, cfg, skip, added, pages):
+    """Verify one company's site from its saved search results. Runs in parallel."""
+    ws, ver, miss = cfg["website_search"], cfg["verification"], cfg["missing_value_text"]
+    name = c["company"]
+    sites, skipped, netloc = [], [], {}
+    for u in urls:
+        host = urlparse(u).netloc.lower().removeprefix("www.")
+        if not host or host in sites or host in skipped:
+            continue
+        if any(host == s or host.endswith("." + s) for s in skip):
+            skipped.append(host)
+        else:
+            sites.append(host)
+            netloc[host] = urlparse(u).netloc.lower()       # fetch exactly as found (keeps "www.")
+    found_by = "search"
+    if name in added:                                       # the user's site replaces the search results
+        host = urlparse(added[name]).netloc.lower().removeprefix("www.")
+        sites, netloc, found_by = [host], {host: urlparse(added[name]).netloc.lower()}, "added by user"
+    row = {"company": name, "fit": c["fit"], "query": query, "sites_checked": "", "sites_skipped": " ".join(skipped),
+           "website": miss, "status": "failed", "reason": "", "name_quote": "", "sector_quote": "", "sector_term": "",
+           "home_file": "", "about_file": "", "about_url": "", "found_by": found_by}
+    reasons = []
+    if not urls:
+        reasons.append("no search results")
+    elif not sites:
+        reasons.append("all results were news/directory/social sites")
+    for host in sites[: ws["results_to_check"]]:
+        row["sites_checked"] += host + " "
+        url = f"https://{netloc[host]}/"
+        try:
+            if not allowed(url, cfg):
+                reasons.append(f"{host}: blocked by robots.txt")
+                continue
+            r = net.get(url, cfg)
+            if r.status_code != 200:
+                reasons.append(f"{host}: HTTP {r.status_code}")
+                continue
+            head, body, links = clean_page(r.text)
+            ok, why, nq, sq, term = verify(name, head, body, ver)
+            if not ok:
+                reasons.append(f"{host}: {why}")
+                continue
+            s = slug(name)
+            (pages / f"{s}_home.txt").write_text(page_file_text(head, body), encoding="utf-8")
+            row.update(website=r.url.split("?")[0], status="verified", name_quote=nq, sector_quote=sq,
+                       sector_term=term, home_file=f"{s}_home.txt")
+            au = about_url(r.url, links)
+            if au and allowed(au, cfg):
+                ar = net.get(au, cfg)
+                if ar.status_code == 200:
+                    ah, ab, _ = clean_page(ar.text)
+                    (pages / f"{s}_about.txt").write_text(page_file_text(ah, ab), encoding="utf-8")
+                    row.update(about_file=f"{s}_about.txt", about_url=au)
+            break
+        except requests.RequestException as e:
+            reasons.append(f"{host}: {type(e).__name__}")
+        except Exception as e:                              # one broken page must not stop the run
+            reasons.append(f"{host}: could not read page ({type(e).__name__})")
+    if row["status"] != "verified":
+        row["reason"] = "; ".join(reasons)
+    return row
+
+
+def queries_for(companies, cfg):
+    word = cfg["website_search"]["sector_word"]
+    return {c["company"]: f'"{c["company"]}" {word}' for c in companies}
+
+
+def saved_searches(data):
+    p = Path(data) / "step3_search_raw.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+
+
+def added_websites(cfg):
+    p = Path(cfg["output"].get("added_websites", ""))
+    if not p.is_file():
+        return {}
+    return (yaml.safe_load(p.read_text(encoding="utf-8")) or {}).get("added") or {}
+
+
+def searches_needed(cfg, companies):
+    """Queries that are not saved yet (the only ones that cost anything)."""
+    raw, added = saved_searches(cfg["output"]["data_folder"]), added_websites(cfg)
+    return [q for n, q in queries_for(companies, cfg).items() if q not in raw and n not in added]
+
+
+def run(cfg, companies, allow_searches):
+    """Search (only what is not saved, up to allow_searches) and verify these companies.
+    Returns how many new searches were paid for."""
+    ws = cfg["website_search"]
     data = Path(cfg["output"]["data_folder"])
     pages = data / "step3_pages"
     pages.mkdir(parents=True, exist_ok=True)
-    miss = cfg["missing_value_text"]
 
-    companies = [r for r in csv.DictReader(open(data / "step2_companies.csv", encoding="utf-8"))
-                 if r["fit"] in ("likely", "unclear")]
-    if mode == "failed":
-        names = set(cfg.get("website_search", {}).get("retry_first", []))
-        companies = [c for c in companies if c["company"] in names]
-
-    raw_path = data / "step3_search_raw.json"
-    raw = json.loads(raw_path.read_text(encoding="utf-8")) if raw_path.exists() else {}
-    query = {c["company"]: f'"{c["company"]}" {ws["sector_word"]}' for c in companies}
-    todo = [q for n, q in query.items() if q not in raw][: ws["max_searches"]]
-
-    tok = token()
-    before, limit = credit_used(tok)
-    print(f"Apify credit used before: ${before:.4f} of ${limit} this month")
+    raw = saved_searches(data)
+    query = queries_for(companies, cfg)
+    added = added_websites(cfg)
+    todo = searches_needed(cfg, companies)
+    if len(todo) > allow_searches:
+        raise SystemExit(f"{len(todo)} new searches needed, only {allow_searches} approved. Nothing was run.")
     if todo:
-        print(f"Searching {len(todo)} companies (cap {ws['max_searches']})...")
-        res, cost, events = apify_search(todo, ws, tok)
+        tok = token()
+        before, limit = credit_used(tok)
+        print(f"Apify credit used before: ${before:.4f} of ${limit}. Searching {len(todo)} companies...")
+        res, cost, _ = apify_search(todo, ws, tok)
         raw.update(res)
-        raw_path.write_text(json.dumps(raw, indent=1), encoding="utf-8")
-        print(f"Apify run cost: ${cost}  events: {events}")
+        (data / "step3_search_raw.json").write_text(json.dumps(raw, indent=1), encoding="utf-8")
+        after, _ = credit_used(tok)
+        print(f"Apify run cost: ${cost}. Credit used after: ${after:.4f}")
+    else:
+        print("All searches already saved: nothing paid.")
 
     news = {urlparse(r["publisher_site"]).netloc.lower().removeprefix("www.")
             for r in csv.DictReader(open(data / "step1_articles.csv", encoding="utf-8")) if r.get("publisher_site")}
     skip = set(ws["skip_sites"]) | news
 
-    added_path = Path(cfg["output"].get("added_websites", ""))
-    added = {}
-    if added_path.is_file():
-        import yaml
-        added = (yaml.safe_load(added_path.read_text(encoding="utf-8")) or {}).get("added") or {}
-
     out_path = data / "step3_websites.csv"
     done = {r["company"]: r for r in csv.DictReader(open(out_path, encoding="utf-8"))} if out_path.exists() else {}
-    for c in companies:
-        name = c["company"]
-        if name in done and done[name].get("query") == query[name] and done[name]["status"] == "verified"                 and done[name].get("found_by") == ("added by user" if name in added else "search"):
-            continue                                   # already verified from this search
-        urls = raw.get(query[name], [])
-        sites, skipped, netloc = [], [], {}
-        for u in urls:
-            host = urlparse(u).netloc.lower().removeprefix("www.")
-            if not host or host in sites or host in skipped:
-                continue
-            if any(host == s or host.endswith("." + s) for s in skip):
-                skipped.append(host)
-            else:
-                sites.append(host)
-                netloc[host] = urlparse(u).netloc.lower()   # fetch exactly as found (keeps "www.")
-        found_by = "search"
-        if name in added:                                    # the user's site replaces the search results
-            host = urlparse(added[name]).netloc.lower().removeprefix("www.")
-            sites, netloc, found_by = [host], {host: urlparse(added[name]).netloc.lower()}, "added by user"
-        row = {"company": name, "fit": c["fit"], "query": query[name], "sites_checked": "", "sites_skipped": " ".join(skipped),
-               "website": miss, "status": "failed", "reason": "", "name_quote": "", "sector_quote": "", "sector_term": "",
-               "home_file": "", "about_file": "", "about_url": "", "found_by": found_by}
-        reasons = []
-        if not urls:
-            reasons.append("no search results")
-        elif not sites:
-            reasons.append("all results were news/directory/social sites")
-        for host in sites[: ws["results_to_check"]]:
-            row["sites_checked"] += host + " "
-            url = f"https://{netloc[host]}/"
-            try:
-                if not allowed(url, cfg):
-                    reasons.append(f"{host}: blocked by robots.txt"); continue
-                r = polite_get(url, cfg)
-                if r.status_code != 200:
-                    reasons.append(f"{host}: HTTP {r.status_code}"); continue
-                head, body, links = clean_page(r.text)
-                ok, why, nq, sq, term = verify(name, head, body, ver)
-                if not ok:
-                    reasons.append(f"{host}: {why}"); continue
-                s = slug(name)
-                (pages / f"{s}_home.txt").write_text(page_file_text(head, body), encoding="utf-8")
-                row.update(website=r.url.split("?")[0], status="verified", name_quote=nq, sector_quote=sq,
-                           sector_term=term, home_file=f"{s}_home.txt")
-                au = about_url(r.url, links)
-                if au and allowed(au, cfg):
-                    ar = polite_get(au, cfg)
-                    if ar.status_code == 200:
-                        ah, ab, _ = clean_page(ar.text)
-                        (pages / f"{s}_about.txt").write_text(page_file_text(ah, ab), encoding="utf-8")
-                        row.update(about_file=f"{s}_about.txt", about_url=au)
-                break
-            except requests.RequestException as e:
-                reasons.append(f"{host}: {type(e).__name__}")
-        if row["status"] != "verified":
-            row["reason"] = "; ".join(reasons)
-        done[name] = row
-        print(row["status"], name, "|", row["website"], "|", row["reason"][:90], flush=True)
+    with ThreadPoolExecutor(max_workers=cfg.get("run", {}).get("parallel_sites", 8)) as pool:
+        jobs = [pool.submit(check_company, c, raw.get(query[c["company"]], []), query[c["company"]],
+                            cfg, skip, added, pages) for c in companies]
+        for j in jobs:
+            row = j.result()
+            done[row["company"]] = row
+            print(row["status"], row["company"], "|", row["website"], "|", row["reason"][:60], flush=True)
+    if done:
         with open(out_path, "w", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=list(row.keys()))
+            w = csv.DictWriter(f, fieldnames=list(next(iter(done.values())).keys()))
             w.writeheader()
             w.writerows(done.values())
-
-    after, _ = credit_used(tok)
-    ok = sum(1 for r in done.values() if r["status"] == "verified")
-    print(f"verified {ok} of {len(done)}")
-    print(f"Apify credit used after: ${after:.4f} (this run: ${after - before:.4f})")
-
-
-if __name__ == "__main__":
-    main()
+    return len(todo)

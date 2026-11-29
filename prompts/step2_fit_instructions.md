@@ -31,3 +31,5 @@ company that could be a lead, write one answer. Skip headlines that are not
    fit_reason "existing customer".
 4. If a headline names several companies, write one answer per company.
 5. Write answers as a JSON list into data/<slug>/step2_answers/batch_N.json.
+   To save time each answer may be a short array in this order:
+   [article_id, company, company_quote, signal_id, signal_quote, fit, unknown, fit_reason]

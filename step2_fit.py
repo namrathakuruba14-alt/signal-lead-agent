@@ -33,6 +33,9 @@ from config import load_config
 SUFFIX = re.compile(r"\b(inc|llc|ltd|corp|corporation|co|gmbh|plc)\b\.?", re.I)
 
 
+ANSWER_KEYS = ["article_id", "company", "company_quote", "signal_id", "signal_quote", "fit", "unknown", "fit_reason"]
+
+
 def squash(t):
     return " ".join(t.split())
 
@@ -61,10 +64,16 @@ def prepare(cfg, data):
     rows = list(csv.DictReader(open(data / "step1_articles.csv", encoding="utf-8")))
     default_age = cfg["scoring"]["signal_max_age_days"]
     max_age = max(s.get("max_age_days", default_age) for s in cfg["signals"])
-    seen, kept = set(), []
+    # keep only headlines that contain a word of some news signal (config headline_terms)
+    terms = [t for s in cfg["signals"] if s["source_type"] == "news" for t in s.get("headline_terms", s["phrases"])]
+    wanted = re.compile("|".join(r"(?<![a-z0-9])" + re.escape(t.lower()) + r"(?![a-z0-9])" for t in terms))
+    seen, kept, no_signal = set(), [], 0
     for r in rows:
         key = norm_title(r["title"])
         if age_days(r["date"]) > max_age or key in seen:
+            continue
+        if not wanted.search(r["title"].lower()):
+            no_signal += 1
             continue
         seen.add(key)
         kept.append(r)
@@ -79,7 +88,8 @@ def prepare(cfg, data):
         lines = ["%d | %s | %s | %s" % (i, r["date"], r["domain"], r["title"])
                  for i, r in enumerate(kept[start:start + 60], start + 1)]
         (bdir / ("batch_%d.txt" % n)).write_text("\n".join(lines), encoding="utf-8")
-    print("%d articles -> %d after dedupe and age filter; batches in %s" % (len(rows), len(kept), bdir))
+    print("%d articles -> %d to read (%d had no signal word, rest duplicate or old); batches in %s"
+          % (len(rows), len(kept), no_signal, bdir))
 
 
 def check(cfg, data):
@@ -90,6 +100,8 @@ def check(cfg, data):
     log, good = [], []
     for fpath in sorted((data / "step2_answers").glob("batch_*.json")):
         for a in json.loads(fpath.read_text(encoding="utf-8")):
+            if isinstance(a, list):                      # compact form, see the instructions file
+                a = dict(zip(ANSWER_KEYS, a))
             art = arts.get(int(a.get("article_id", -1)))
             sid = a.get("signal_id", "none")
             why = None

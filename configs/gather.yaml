@@ -63,6 +63,7 @@ signals:
     source_type: news
     phrases: ["appoints chief marketing officer", "names chief marketing officer", "hires chief marketing officer", "joins as chief marketing officer", "appoints vp of marketing", "names vice president of marketing", "new cmo", "welcomes chief marketing officer"]
     max_age_days: 90
+    headline_terms: [chief marketing officer, cmo, marketing officer, vp of marketing, vice president of marketing, head of marketing, marketing chief]
     why_now: "A new marketing leader usually wants a visible win in their first 90 days."
   - id: marketing_hire_open
     label: "Hiring a product marketing or content lead"
@@ -75,12 +76,14 @@ signals:
     strength: medium
     source_type: news
     phrases: ["series a", "series b", "series c", "series d", "raises", "funding round", "secures funding"]
+    headline_terms: [raises, raise, raised, series a, series b, series c, series d, funding, secures, lands, land, bags, million, valuation, valued at, unicorn]
     why_now: "Fresh money comes with pressure to build pipeline and tell a clear story."
   - id: new_category_launch
     label: "New product or category launch"
     strength: medium
     source_type: news
     phrases: ["new category", "general availability", "announces new platform"]
+    headline_terms: [new category, general availability, announces new platform]
     why_now: "In a new category buyers do not yet know what to think, so buyer research and thought leadership matter most."
   - id: sales_hiring_spree
     label: "Big SDR / AE hiring spree"
@@ -123,13 +126,19 @@ scoring:
 fit_check:
   question: "Is this a B2B cybersecurity, cloud or AI-security company in the US, mid-size or larger, with a marketing function, that is not an existing Gather customer?"
 
+run:
+  target_leads: 20           # stop once this many fit + maybe leads exist
+  first_batch: 30            # companies processed in the first round
+  next_batch: 10             # then this many per round
+  parallel_sites: 8          # different websites checked at the same time
+
 website_search:              # step 3: find each company's site with a web search
   actor: "apify~google-search-scraper"   # Apify, paid per search (free monthly credit)
   sector_word: "cybersecurity"   # added to every query: "<company> cybersecurity"
   max_searches: 100              # hard cap per run, set by you
+  usd_per_search: 0.0045         # for the estimate (seen: about $0.0043)
   max_charge_usd_per_run: 0.50   # Apify's own spending cap (its minimum)
   results_to_check: 3            # top non-skipped results verified per company
-  retry_first: [Check Point Software, Abnormal AI, Armadin, Harmonic Security, AIR, Disseqt AI]   # failed with guessing
   skip_sites:                    # never a company's own site (news sites from step 1 are added automatically)
     [linkedin.com, facebook.com, x.com, twitter.com, instagram.com, youtube.com, reddit.com, medium.com,
      wikipedia.org, crunchbase.com, pitchbook.com, cbinsights.com, tracxn.com, owler.com, zoominfo.com,
@@ -155,7 +164,9 @@ open_questions:
   - "Website pushes a new 'agents / API' offer. Not in your notes, so not used."
 
 politeness:
-  seconds_between_requests: 6
+  seconds_between_requests: 6    # step 1 news queries
+  same_site_seconds: 5           # gap between two requests to the same website
+  cache_days: 14                 # saved pages are reused this long
   timeout_seconds: 20
   user_agent: "lead-pipeline-research-bot (polite, low volume)"
 missing_value_text: "not found"

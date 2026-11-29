@@ -25,6 +25,7 @@ signals:                   # strongest first. WEAK = tiebreaker only (0 points)
     label: ""
     strength: strong       # strong | medium | weak
     phrases: []            # lower-case words a news item / job post would use
+    headline_terms: []     # news signals: a headline needs one of these to be read
     source_type: news      # news | jobs
     why_now: ""            # one sentence used in the "why now" line
 
@@ -44,8 +45,25 @@ fit_check:
 
 open_questions: []         # things the notes and website disagree on
 
+run: {target_leads: 20, first_batch: 30, next_batch: 10, parallel_sites: 8}
+
+website_search:
+  actor: "apify~google-search-scraper"
+  sector_word: ""            # added to every website search
+  max_searches: 100
+  usd_per_search: 0.0045
+  max_charge_usd_per_run: 0.50
+  results_to_check: 3
+  skip_sites: [linkedin.com, facebook.com, x.com, twitter.com, instagram.com, youtube.com, reddit.com, wikipedia.org, crunchbase.com, pitchbook.com, zoominfo.com, glassdoor.com, indeed.com, github.com]
+
+verification:
+  top_chars: 1500
+  sector_terms: []           # a verified site must show one of these near the top
+
 politeness:
   seconds_between_requests: 6
+  same_site_seconds: 5
+  cache_days: 14
   timeout_seconds: 20
   user_agent: "lead-pipeline-research-bot (polite, low volume)"
 missing_value_text: "not found"
