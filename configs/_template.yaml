@@ -39,6 +39,7 @@ scoring:
   fit_bonus: 5
   contact_bonus: 2
   weak_tiebreak_only: true
+  unknown_size_ranks_lower: true
 
 fit_check:
   question: ""             # the one question the fit check answers per company
@@ -46,6 +47,15 @@ fit_check:
 open_questions: []         # things the notes and website disagree on
 
 run: {target_leads: 20, first_batch: 30, next_batch: 10, parallel_sites: 8}
+
+size_check:
+  max_searches: 15           # paid size searches allowed per run (asks first)
+  # headcounts built from people profiles (LinkedIn-derived): never read
+  skip_sources: [reveliolabs.com, insideorg.com, crustdata.com, growjo.com, zoominfo.com, rocketreach.co, apollo.io, theorg.com, leadiq.com, signalhire.com, contactout.com, lusha.com, craft.co]
+  big_valuation: 1000000000          # a valuation this big ...
+  min_employees_at_big_valuation: 50 # ... with fewer staff than this = flag the number
+  small_raise: 100000000             # a raise under this (no valuation) ...
+  max_employees_at_small_raise: 2000 # ... with more staff than this = flag the number
 
 website_search:
   actor: "apify~google-search-scraper"
@@ -69,4 +79,6 @@ politeness:
 missing_value_text: "not found"
 output:
   data_folder: "data/<slug>"
+  added_websites: "configs/<slug>_added_websites.yaml"
+  added_sizes: "configs/<slug>_added_sizes.yaml"
   sample_folder: "sample_output/<slug>"

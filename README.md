@@ -525,7 +525,14 @@ ones not processed are listed in `data/<name>/not_processed.csv`.
   approve). `--finish` ranks what is processed and searches nothing more.
 - Each run's news results are saved and merged with earlier runs, because Google
   News returns different results from day to day. No web addresses are guessed.
-- Size comes only from stock tickers and Wikipedia, so it is often "not found".
+- Size comes only from something that states it: a size you added
+  (`configs/<name>_added_sizes.yaml`), the company's own pages, a stock ticker,
+  Wikipedia, or at most one search per company (you approve it:
+  `--approve-size-searches N`, or `--skip-size-search`). LinkedIn and
+  profile-based directories are never used. `size_status` says how sure it is.
+  After editing sizes run `--rerank`.
+- Job boards: Greenhouse, Lever, Ashby, and Comeet (linked from the company's
+  own site; its date is when the posting was last updated).
 
 ### Wire services checked as a second news source (29 Nov 2026): none added
 - **PR Newswire** has free RSS feeds, but only the latest 20 items per feed

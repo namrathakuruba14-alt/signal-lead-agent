@@ -5,6 +5,7 @@ For each CONFIRMED company (step3_verified.csv):
   A. NEWS signals: the headline signals already quote-checked in step 2
      (signal quote, publisher, date, Google News link, publisher site).
   B. JOB signals: public job boards (Greenhouse, Lever, Ashby; free, no key).
+     If none of those has the company, its Comeet page (linked from its own site).
      Board names tried: the company name and the website name.
      A job counts for a "jobs" signal if its title contains one of that
      signal's phrases. Quote = the job title, link = the job post, date =
@@ -25,6 +26,7 @@ import requests
 
 import net
 from config import load_config
+from sources import comeet_jobs
 
 BOARDS = {
     "greenhouse": "https://boards-api.greenhouse.io/v1/boards/{}/jobs",
@@ -92,6 +94,11 @@ def signals_for(c, evidence, cfg):
                     break
         if jobs:
             break
+    date_note = ""
+    if not jobs and cfg.get("job_boards", {}).get("comeet", True):
+        jobs, url = comeet_jobs.jobs(c["website"], cfg)
+        if jobs:
+            board_used, date_note = "comeet/" + url.split("/jobs/")[1], ", date = last updated"
     for s in cfg["signals"]:
         if s["source_type"] != "jobs":
             continue
@@ -104,7 +111,7 @@ def signals_for(c, evidence, cfg):
         full = t if len(hits) == 1 else f"{t} (+{len(hits) - 1} more matching jobs)"
         rows.append({"company": name, "signal_id": s["id"], "strength": s["strength"], "label": s["label"],
                      "quote": t, "full_text": full, "date": d or miss, "link": link,
-                     "source": f"jobs: {board_used}, {len(hits)} matching"})
+                     "source": f"jobs: {board_used}, {len(hits)} matching{date_note}"})
     print(name, "| jobs board:", board_used or "none", "| signals:", len(rows), flush=True)
     return rows
 

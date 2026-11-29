@@ -1,0 +1,8 @@
+# HAND-FIX FILE: company sizes you found yourself. Never copy LinkedIn data.
+# Format:
+#   added:
+#     Company Name: {employees: 120, source: "https://example.com/page-where-you-saw-it"}
+# The name must match the lead list exactly. These are labelled "size added by
+# user" and override every other source. Then run:
+#   python run.py configs/gather.yaml --rerank
+added: {}

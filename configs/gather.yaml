@@ -69,7 +69,7 @@ signals:
     label: "Hiring a product marketing or content lead"
     strength: medium
     source_type: jobs
-    phrases: ["product marketing manager", "director of product marketing", "head of product marketing", "content marketing manager", "head of content", "demand generation manager"]
+    phrases: ["product marketing manager", "director of product marketing", "head of product marketing", "content marketing manager", "head of content", "demand generation manager", "demand generation"]
     why_now: "They are building the team that needs buyer evidence to work from."
   - id: funding_round
     label: "New funding round"
@@ -125,6 +125,7 @@ scoring:
   fit_bonus: 5
   contact_bonus: 2
   weak_tiebreak_only: true
+  unknown_size_ranks_lower: true   # at equal score, known size ranks first
   signal_max_age_days: 120
 
 fit_check:
@@ -135,6 +136,15 @@ run:
   first_batch: 30            # companies processed in the first round
   next_batch: 10             # then this many per round
   parallel_sites: 8          # different websites checked at the same time
+
+size_check:
+  max_searches: 15           # paid size searches allowed per run (asks first)
+  # headcounts built from people profiles (LinkedIn-derived): never read
+  skip_sources: [reveliolabs.com, insideorg.com, crustdata.com, growjo.com, zoominfo.com, rocketreach.co, apollo.io, theorg.com, leadiq.com, signalhire.com, contactout.com, lusha.com, craft.co]
+  big_valuation: 1000000000          # a valuation this big ...
+  min_employees_at_big_valuation: 50 # ... with fewer staff than this = flag the number
+  small_raise: 100000000             # a raise under this (no valuation) ...
+  max_employees_at_small_raise: 2000 # ... with more staff than this = flag the number
 
 website_search:              # step 3: find each company's site with a web search
   actor: "apify~google-search-scraper"   # Apify, paid per search (free monthly credit)
@@ -177,4 +187,5 @@ missing_value_text: "not found"
 output:
   data_folder: "data/gather"
   added_websites: "configs/gather_added_websites.yaml"
+  added_sizes: "configs/gather_added_sizes.yaml"
   sample_folder: "sample_output/gather"

@@ -5,7 +5,9 @@ RUN THE WHOLE PIPELINE (v2) WITH ONE COMMAND
     python run.py configs/gather.yaml                       continue after a pause
     python run.py configs/gather.yaml --approve-searches 40 allow paid searches
     python run.py configs/gather.yaml --target 30           process more companies
-    python run.py configs/gather.yaml --finish              rank now, search nothing more
+    python run.py configs/gather.yaml --finish              stop adding companies, then size + rank
+    python run.py configs/gather.yaml --approve-size-searches 15   (or --skip-size-search)
+    python run.py configs/gather.yaml --rerank              after editing the hand-added sizes
 
 It stops (and says why) in only two situations:
   1. READING: Claude Code reads a short file and writes the answers
@@ -23,7 +25,6 @@ import json
 import os
 import shutil
 import time
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
@@ -150,7 +151,7 @@ class Run:
         todo = [c for c in self.candidates() if c["company"] not in self.s["processed"]]
         leads = self.leads_so_far()
         if leads >= self.s["target"] or not todo:
-            return self.finish("target reached" if leads >= self.s["target"] else "no companies left")
+            return self.to_sizes("target reached" if leads >= self.s["target"] else "no companies left")
         size = self.opts.get("first_batch", 30) if not self.s["processed"] else self.opts.get("next_batch", 10)
         chunk = todo[:size]
         need = len(web.searches_needed(self.cfg, chunk))
@@ -161,7 +162,7 @@ class Run:
             if need > cap_left:
                 chunk = self.within_cap(web, todo, size, cap_left)
                 if not chunk:
-                    return self.finish(f"search cap of {ws['max_searches']} per run reached")
+                    return self.to_sizes(f"search cap of {ws['max_searches']} per run reached")
                 need = len(web.searches_needed(self.cfg, chunk))
             if need <= left:
                 return self.start_batch(web, chunk, left)
@@ -227,15 +228,11 @@ class Run:
         import step3_check
         import step4_signals
         import step5_fit
-        import step5_size
         names = set(self.s["current"])
         with self.timed(f"3 quote check (batch {n})"):
             step3_check.run(self.cfg)
-        with self.timed(f"4 job boards + 5 size, together (batch {n})"):
-            with ThreadPoolExecutor(max_workers=2) as pool:
-                jobs = [pool.submit(step4_signals.run, self.cfg, names), pool.submit(step5_size.run, self.cfg, names)]
-                for j in jobs:
-                    j.result()
+        with self.timed(f"4 job boards (batch {n})"):
+            step4_signals.run(self.cfg, names)
         with self.timed(f"5 fit rules (batch {n})"):
             step5_fit.main()
         self.s["processed"] += self.s.pop("current")
@@ -244,6 +241,50 @@ class Run:
         print(f"  leads so far: {self.leads_so_far()} of {self.s['target']} "
               f"({len(self.s['processed'])} companies processed)")
         return True
+
+    # ---------- size ----------
+    def to_sizes(self, reason):
+        self.resumed()
+        self.s["stage"], self.s["reason"] = "sizes", reason
+        self.save()
+        return True
+
+    def confirmed(self):
+        return {r["company"] for r in read_csv(self.data / "step3_verified.csv") if r["status"] == "confirmed"}
+
+    def size_and_fit(self, label):
+        import step5_fit
+        import step5_size
+        with self.timed(label):
+            step5_size.run(self.cfg, self.confirmed())
+            step5_fit.main()
+
+    def sizes(self):
+        """Free size sources first; then, only for leads still unknown, at most one search each."""
+        import step5_size
+        if not self.s.get("sizes_checked"):
+            self.size_and_fit("5 size check (free sources)")
+            self.s["sizes_checked"] = True
+            self.save()
+        rows = read_csv(self.data / "step5_fit.csv")
+        unknown = [r["company"] for r in rows if r["verdict"] in ("fit", "maybe") and r["size"] == self.cfg["missing_value_text"]]
+        cap = self.cfg["size_check"]["max_searches"]
+        used = self.s.get("size_searched", 0)
+        new = step5_size.searches_needed(self.cfg, unknown)[: max(cap - used, 0)]
+        if new and not self.s.get("skip_size_search"):
+            if len(new) > self.s.get("size_approved", 0) - used:
+                price = self.cfg["website_search"]["usd_per_search"]
+                self.pause("approval", "waiting for approval (size)")
+                print(f"PAUSE (approval): {len(unknown)} leads have no size. Size search: {len(new)} new searches "
+                      f"(about ${len(new) * price:.2f}), cap {cap} per run.\n"
+                      f"Run with --approve-size-searches {used + len(new)}, or --skip-size-search.")
+                return False
+            self.resumed()
+            with self.timed("5 size search"):
+                self.s["size_searched"] = used + step5_size.search(self.cfg, new)
+        self.resumed()
+        self.size_and_fit("5 size pages + fit rules")
+        return self.finish(self.s["reason"])
 
     def finish(self, reason):
         import step6_buyer
@@ -284,6 +325,9 @@ def main():
     ap.add_argument("--approve-searches", type=int)
     ap.add_argument("--target", type=int)
     ap.add_argument("--finish", action="store_true", help="rank what is processed now; search nothing more")
+    ap.add_argument("--approve-size-searches", type=int)
+    ap.add_argument("--skip-size-search", action="store_true")
+    ap.add_argument("--rerank", action="store_true", help="redo size, fit and ranking from saved data (nothing paid)")
     a = ap.parse_args()
     os.environ["LEAD_CONFIG"] = a.config
     from config import load_config
@@ -296,10 +340,19 @@ def main():
     run.load()
     if a.approve_searches is not None:
         run.s["approved"] = min(a.approve_searches, cfg["website_search"]["max_searches"])
+    if a.approve_size_searches is not None:
+        run.s["size_approved"] = min(a.approve_size_searches, cfg["size_check"]["max_searches"])
+    if a.skip_size_search:
+        run.s["skip_size_search"] = True
+    if a.rerank:
+        run.size_and_fit("rerank: size + fit")
+        run.finish("reranked from saved data")
+        return
     if a.target:
         run.s["target"] = a.target
         if run.s["stage"] == "done":
             run.s["stage"] = "batch"
+            run.s["sizes_checked"] = False
     run.save()
     if a.new:
         ws = cfg["website_search"]
@@ -310,8 +363,7 @@ def main():
         return
     if a.finish and run.s["stage"] == "batch":
         run.resumed()
-        run.finish("stopped by --finish")
-        return
+        run.to_sizes("stopped by --finish")
     while getattr(run, run.s["stage"])():
         pass
 

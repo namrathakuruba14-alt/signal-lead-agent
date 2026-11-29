@@ -84,9 +84,14 @@ def allowed(url, cfg):
     p = urlparse(url)
     rp = robotparser.RobotFileParser()
     try:
-        r = net.get(f"{p.scheme}://{p.netloc}/robots.txt", cfg)
+        for _ in range(3):                  # a server error is often temporary: try again
+            r = net.get(f"{p.scheme}://{p.netloc}/robots.txt", cfg)
+            if r.status_code < 500:
+                break
+        if r.status_code >= 500:
+            return False                    # robots.txt unreadable: do not fetch (web standard)
         if r.status_code >= 400:
-            return True
+            return True                     # no robots.txt: allowed
         rp.parse(r.text.splitlines())
         return rp.can_fetch(cfg["politeness"]["user_agent"], url)
     except requests.RequestException:

@@ -5,7 +5,7 @@ Score (points from config):
   + points for each DIFFERENT strong / medium signal  (weak = 0)
   + fit_bonus if the verdict is "fit"
   + contact_bonus if a buyer is named on a public page
-Ties: more weak signals first (tiebreaker only), then newest signal, then name.
+Ties: known size first (if scoring.unknown_size_ranks_lower), then more weak signals first (tiebreaker only), then newest signal, then name.
 Each lead shows ONE buying signal: the strongest, newest one.
 "Why now" is built ONLY from that signal's quote, source and date.
 Output:
@@ -32,6 +32,8 @@ def why_now(top, miss):
     d = top["date"]
     when = datetime.strptime(d, "%Y%m%d").strftime("%d %b %Y").lstrip("0") if d.isdigit() else "date not found"
     pub = top["source"].removeprefix("news: ").removeprefix("jobs: ").split(" (")[0]
+    if "last updated" in top["source"]:                   # Comeet only says when the posting was updated
+        return f'Role open on {pub.split(",")[0]}, posting last updated {when}: "{top["full_text"]}"'
     return f'{EVENT.get(top["signal_id"], top["label"])} {when} ({pub}): "{top["full_text"]}"'
 
 
@@ -90,11 +92,15 @@ def main():
             "why_now": why_now(top, miss),
             "us_location": location,
             "size": c["size"] if c["size"] == miss else f'{c["size"]} ({c["size_source"]}: "{c["size_quote"][:100]}" {c["size_link"]})',
+            "size_status": c["size_status"], "size_flag": c["size_flag"], "size_clue": c["size_clue"],
             "weak_signals_tiebreak": len(weak), "other_signals": len(mine) - 1,
             "score_reasons": "; ".join(why), "fit_rule": c["verdict_rule"],
         })
     newest = lambda l: -int(l["signal_date"].replace("-", "")) if l["signal_date"] != miss else 0
-    leads.sort(key=lambda l: (-l["score"], -l["weak_signals_tiebreak"], newest(l), l["company"]))
+    # optional: at equal score, companies with a known size come before unknown ones
+    lower = cfg["scoring"].get("unknown_size_ranks_lower", False)
+    unknown = lambda l: lower and not l["size_status"].startswith("known")
+    leads.sort(key=lambda l: (-l["score"], unknown(l), -l["weak_signals_tiebreak"], newest(l), l["company"]))
     for i, l in enumerate(leads, 1):
         l["rank"] = i
     cols = ["rank"] + [k for k in leads[0] if k != "rank"]
