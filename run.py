@@ -353,6 +353,8 @@ def main():
         if run.s["stage"] == "done":
             run.s["stage"] = "batch"
             run.s["sizes_checked"] = False
+    if run.s["stage"] == "done" and a.approve_size_searches is not None:
+        run.s.update(stage="sizes", reason=run.s.get("reason", "size search"), skip_size_search=False)
     run.save()
     if a.new:
         ws = cfg["website_search"]
