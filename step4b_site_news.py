@@ -176,8 +176,7 @@ def collect(cfg, leads):
             age = (date.today() - date.fromisoformat(r["published"])).days
             if r["url"] not in have and r["company"] in lead_names and f.exists() and age <= max_age:
                 rows.append(r)
-                out_text.append(f"### post {r['post_id']} | {r['company']} | {r['published']} | {r['url']}
-"
+                out_text.append(f"### post {r['post_id']} | {r['company']} | {r['published']} | {r['url']}\n"
                                 f"{squash(f.read_text(encoding='utf-8'))[:2500]}")
     rows.sort(key=lambda r: int(r["post_id"]))
     with open(data / "step4b_posts.csv", "w", newline="", encoding="utf-8") as f:
