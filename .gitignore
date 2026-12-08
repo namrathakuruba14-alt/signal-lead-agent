@@ -25,3 +25,7 @@ desktop.ini
 
 # --- Claude Code personal settings ---
 .claude/settings.local.json
+
+# --- Owner's private notes (never commit) ---
+clueso_accounts.md
+confido_accounts.md

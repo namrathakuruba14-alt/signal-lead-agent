@@ -14,9 +14,13 @@ For every confirmed company, in this order, stopping at the first that works:
                page is fetched, is about this company (name in its address,
                verified web address on the page) and states
                "<number> employees" right after the name.   "size from page"
-  5. otherwise "not found". Never guessed.
-No LinkedIn data: LinkedIn results and people-data directories that build
-headcounts from profiles (size_check.skip_sources) are never read.
+  5. LINKEDIN COMPANY PAGE (paid, run separately for leads still unknown): the
+               employee RANGE LinkedIn shows, only if that page's website matches
+               the verified domain          "LinkedIn company page, range"
+  6. otherwise "not found". Never guessed.
+Company LinkedIn page data only: no personal profiles. LinkedIn search results
+and people-data directories that build headcounts from profiles
+(size_check.skip_sources) are never read.
 
 size_status:
   known (page link) / known (added by user)
@@ -42,6 +46,7 @@ import yaml
 
 import net
 import sitepages
+from sources import linkedin_company
 from pagetext import clean_page
 from step3_websites import allowed, apify_search, credit_used, token
 
@@ -124,13 +129,24 @@ def clue_problem(number, clue, rules):
     return ""
 
 
-def size_problem(number, emin, emax):
+def valuation_clash(bounds, clue, rules):
+    """A whole LinkedIn range far below what a big valuation suggests."""
+    lo, hi = bounds
+    if hi is not None and clue["valuation"] >= rules["big_valuation"] and hi < rules["min_employees_at_big_valuation"]:
+        return f"LinkedIn range {lo}-{hi} looks too small for a {clue['valuation'] / 1e9:g} billion valuation"
+    return ""
+
+
+def size_problem(number, emin, emax, words=""):
     """Reason if a KNOWN employee number is outside the config range, else None."""
     if number in ("", None):
         return None
     if emax and int(number) > emax:
         return f"likely too big: {number} employees > {emax}"
     if emin and int(number) < emin:
+        plus = re.search(r"(\d[\d,]*)\+", words or "")
+        if plus:                                    # "30+" is a minimum, not an exact count
+            return f"likely too small (site says {plus.group(1)}+, a minimum)"
         return f"likely too small: {number} employees < {emin}"
     return None
 
@@ -309,13 +325,29 @@ def run(cfg, names):
             if hit:
                 row.update(size=f"{hit[0]} employees", size_number=hit[0], size_source=f"size from page ({host(hit[2])})",
                            size_quote=hit[1], size_link=hit[2])
+        bounds = None
+        if row["size"] == miss:                     # LinkedIn COMPANY page: kept as the range it shows
+            li = linkedin_company.size_for(cfg, name, c["website"])
+            if li[0]:
+                rng, bounds, words, link = li
+                row.update(size=f"{rng} employees", size_source=linkedin_company.LABEL, size_quote=words, size_link=link)
+            elif li[1] != "no LinkedIn result":
+                row["size_flag"] = li[1]
         clue = funding_clue(evidence.get(name, []))
         if clue["quote"]:
             row["size_clue"] = f'"{clue["quote"]}" {clue["link"]}'
         by_user = row["size_source"] == "size added by user"
         if not by_user and row["size_number"] != "":
             row["size_flag"] = clue_problem(row["size_number"], clue, rules)
-        if row["size_flag"]:
+        if bounds:                                   # a range: compare its ends with the config, no single number
+            lo, hi = bounds
+            if hi is not None and icp.get("employees_min") and hi < icp["employees_min"]:
+                row.update(out_of_range="yes", range_reason=f"likely too small: LinkedIn range {lo}-{hi} < {icp['employees_min']}")
+            elif icp.get("employees_max") and lo > icp["employees_max"]:
+                row.update(out_of_range="yes", range_reason=f"likely too big: LinkedIn range from {lo} > {icp['employees_max']}")
+            elif valuation_clash(bounds, clue, rules):
+                row["size_flag"] = valuation_clash(bounds, clue, rules)
+        if row["size_flag"] and row["size"] != miss:
             row["size_status"] = UNKNOWN
         elif row["size"] != miss:
             row["size_status"] = KNOWN_USER if by_user and not str(row["size_link"]).startswith("http") else KNOWN_LINK
@@ -324,7 +356,7 @@ def run(cfg, names):
             if clue["valuation"] >= rules["big_valuation"]:
                 row["size_flag"] = f"valuation of {clue['valuation'] / 1e9:g} billion in headline: check the size"
         if row["range_reason"] == "" and not (row["size_status"] == UNKNOWN):
-            reason = size_problem(row["size_number"], icp.get("employees_min"), icp.get("employees_max"))
+            reason = size_problem(row["size_number"], icp.get("employees_min"), icp.get("employees_max"), row["size_quote"])
             if reason:
                 row.update(out_of_range="yes", range_reason=f"{reason} ({row['size_source']})")
         print(name, "| size:", row["size"], "|", row["size_status"], flush=True)
