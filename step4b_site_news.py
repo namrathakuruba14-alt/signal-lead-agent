@@ -152,7 +152,8 @@ def collect(cfg, leads):
     sitepages.run(cfg, leads, "news")
     # keep earlier post numbers, so earlier answers still point at the right post
     path = data / "step4b_posts.csv"
-    ids = {r["url"]: int(r["post_id"]) for r in csv.DictReader(open(path, encoding="utf-8"))} if path.exists() else {}
+    hist = data / "step4b_posts_history.csv"
+    ids = {r["url"]: int(r["post_id"]) for r in csv.DictReader(open(hist if hist.exists() else path, encoding="utf-8"))}         if (hist.exists() or path.exists()) else {}
     with ThreadPoolExecutor(max_workers=cfg.get("run", {}).get("parallel_sites", 8)) as pool:
         found = list(pool.map(lambda lead: posts_for(cfg, lead[0], max_age, per_site), leads))
     rows, out_text = [], []
@@ -168,10 +169,12 @@ def collect(cfg, leads):
             out_text.append(f"### post {pid} | {name} | {when} | {url}\n{squash(body)[:2500]}")
         print(name, "| recent posts:", len(posts), flush=True)
     # posts found by an earlier run stay while they are recent (a list page may drop or break a link)
-    if path.exists():
+    history = data / "step4b_posts_history.csv"            # every post ever found, one row per address
+    seen_before = list(csv.DictReader(open(history, encoding="utf-8"))) if history.exists() else []
+    if seen_before:
         have = {r["url"] for r in rows}
         lead_names = {n for n, _ in leads}
-        for r in csv.DictReader(open(path, encoding="utf-8")):
+        for r in seen_before:
             f = data / "step3_pages" / r["file"]
             age = (date.today() - date.fromisoformat(r["published"])).days
             if r["url"] not in have and r["company"] in lead_names and f.exists() and age <= max_age:
@@ -179,6 +182,11 @@ def collect(cfg, leads):
                 out_text.append(f"### post {r['post_id']} | {r['company']} | {r['published']} | {r['url']}\n"
                                 f"{squash(f.read_text(encoding='utf-8'))[:2500]}")
     rows.sort(key=lambda r: int(r["post_id"]))
+    known = {r["url"] for r in seen_before}
+    with open(history, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=FIELDS)
+        w.writeheader()
+        w.writerows(seen_before + [r for r in rows if r["url"] not in known])
     with open(data / "step4b_posts.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=FIELDS)
         w.writeheader()
