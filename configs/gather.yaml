@@ -11,9 +11,9 @@ icp:
   summary: "Mid to large B2B tech companies (mostly US cybersecurity and cloud) with a marketing team that needs fresh buyer evidence to build reports, positioning and campaigns."
   industries: ["cybersecurity", "cloud infrastructure", "AI security / AI governance", "B2B software"]
   regions: ["US"]
-  size_note: "100-5000 employees (set by you)"
+  size_note: "100-1000 employees (set by you; a LinkedIn range counts as too big only if all of it is above 1000)"
   employees_min: 100
-  employees_max: 5000
+  employees_max: 1000
   must_be_true:
     - "B2B company selling to businesses (not consumers)"
     - "Cybersecurity, cloud or adjacent B2B tech"
@@ -85,6 +85,12 @@ signals:
     phrases: ["new category", "general availability", "announces new platform"]
     headline_terms: [new category, general availability, announces new platform]
     why_now: "In a new category buyers do not yet know what to think, so buyer research and thought leadership matter most."
+  - id: rebrand
+    label: "Rebrand or new positioning"
+    strength: medium
+    source_type: site          # found on the company's own news/blog pages
+    phrases: ["rebrand", "new brand", "new name", "new look", "repositioning"]
+    why_now: "A new brand needs new proof points and a story buyers believe."
   - id: sales_hiring_spree
     label: "Big SDR / AE hiring spree"
     strength: weak          # tiebreaker only, adds 0 points
@@ -130,6 +136,10 @@ scoring:
 
 fit_check:
   question: "Is this a B2B cybersecurity, cloud or AI-security company in the US, mid-size or larger, with a marketing function, that is not an existing Gather customer?"
+
+site_news:                   # step 4b: the lead's own news/blog/press pages
+  max_age_days: 30
+  posts_per_site: 8
 
 run:
   target_leads: 20           # stop once this many fit + maybe leads exist
