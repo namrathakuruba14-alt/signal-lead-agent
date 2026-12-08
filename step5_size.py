@@ -144,7 +144,7 @@ def size_problem(number, emin, emax, words=""):
     if emax and int(number) > emax:
         return f"likely too big: {number} employees > {emax}"
     if emin and int(number) < emin:
-        plus = re.search(r"(\d[\d,]*)\+", words or "")
+        plus = re.search(r"\b(\d[\d,]*)\+", words or "")
         if plus:                                    # "30+" is a minimum, not an exact count
             return f"likely too small (site says {plus.group(1)}+, a minimum)"
         return f"likely too small: {number} employees < {emin}"
