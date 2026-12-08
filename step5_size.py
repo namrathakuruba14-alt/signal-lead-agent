@@ -88,13 +88,14 @@ def own_page_size(name, text):
 
 
 def ticker_check(name, texts):
-    """texts: list of (text, link). Ticker must be near the company name."""
-    first = re.escape(name.split()[0])
+    """texts: list of (text, link). The ticker must belong to THIS company: its name right before it,
+    as in "Mitek Systems, Inc. (NASDAQ: MITK)". An investor's ticker nearby does not count."""
+    own = re.compile(r"(?<![A-Za-z0-9])" + re.escape(name.split()[0]) + r"(?![A-Za-z0-9.])[\w ,.&'’-]{0,30}?\(\s*$", re.I)
     for text, link in texts:
+        text = " ".join(text.split())
         for m in TICKER.finditer(text):
-            window = text[max(0, m.start() - 80): m.end() + 80]
-            if re.search(first, window, re.I):
-                return " ".join(window.split()), link
+            if own.search(text[max(0, m.start() - 45): m.start()]):
+                return text[max(0, m.start() - 80): m.end() + 40], link
     return None
 
 
@@ -294,7 +295,13 @@ def run(cfg, names):
         pages = [((data / "step3_pages" / s[k]).read_text(encoding="utf-8"),
                   s["website"] if k == "home_file" else s["about_url"]) for k in ("home_file", "about_file") if s[k]]
         pages += sitepages.pages_for(cfg, name, "company")          # careers, team, company pages
-        ticker = ticker_check(name, pages + [(e["title"], e["url"]) for e in evidence.get(name, [])])
+        posts = []                                                    # its own recent news/press posts (step 4b)
+        posts_csv = data / "step4b_posts.csv"
+        if posts_csv.exists():
+            posts = [((data / "step3_pages" / p["file"]).read_text(encoding="utf-8"), p["url"])
+                     for p in csv.DictReader(open(posts_csv, encoding="utf-8"))
+                     if p["company"] == name and (data / "step3_pages" / p["file"]).exists()]
+        ticker = ticker_check(name, pages + posts + [(e["title"], e["url"]) for e in evidence.get(name, [])])
         own = next(((o, link) for o, link in ((own_page_size(name, " ".join(t.split())), l) for t, l in pages) if o), None)
         if name in added:
             a = added[name]

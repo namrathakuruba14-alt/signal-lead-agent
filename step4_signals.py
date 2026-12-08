@@ -62,6 +62,21 @@ def age(d):
     return (date.today() - datetime.strptime(d, "%Y%m%d").date()).days if d else None
 
 
+def guess_confirmed(jobs, website, cfg):
+    """A board found by guessing its name counts only if one of its job pages shows the lead's domain."""
+    domain = urlparse(website).netloc.lower().removeprefix("www.")
+    for _, link, _ in jobs[:3]:
+        if not link:
+            continue
+        try:
+            r = net.get(link, cfg, cache_days=1)
+        except requests.RequestException:
+            continue
+        if r.status_code == 200 and domain in r.text.lower():
+            return True
+    return False
+
+
 FIELDS = ["company", "signal_id", "strength", "label", "quote", "full_text", "date", "link", "source"]
 
 
@@ -96,6 +111,9 @@ def signals_for(c, evidence, cfg):
                         break
             if jobs:
                 break
+        if jobs and not guess_confirmed(jobs, c["website"], cfg):
+            print(name, "| board", board_used, "not confirmed: no job page shows", c["website"], flush=True)
+            jobs, board_used = [], board_used.replace("(name guess)", "(board not confirmed)")
     for s in cfg["signals"]:
         if s["source_type"] != "jobs":
             continue
