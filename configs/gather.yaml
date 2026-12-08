@@ -69,7 +69,7 @@ signals:
     label: "Hiring a product marketing or content lead"
     strength: medium
     source_type: jobs
-    phrases: ["product marketing manager", "director of product marketing", "head of product marketing", "content marketing manager", "head of content", "demand generation manager", "demand generation"]
+    phrases: ["product marketing", "content marketing", "head of content", "content lead", "demand generation", "pmm"]   # any title containing one
     why_now: "They are building the team that needs buyer evidence to work from."
   - id: funding_round
     label: "New funding round"

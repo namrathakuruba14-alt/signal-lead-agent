@@ -4,8 +4,9 @@ V2 STEP 4 - BUYING SIGNALS (plain code, reads the config)
 For each CONFIRMED company (step3_verified.csv):
   A. NEWS signals: the headline signals already quote-checked in step 2
      (signal quote, publisher, date, Google News link, publisher site).
-  B. JOB signals: public job boards (Greenhouse, Lever, Ashby; free, no key).
-     If none of those has the company, its Comeet page (linked from its own site).
+  B. JOB signals: the job board the lead links to from its OWN site (Greenhouse,
+     Lever, Ashby, Workable, SmartRecruiters, Recruitee, BambooHR, Pinpoint, Comeet;
+     free, no key). If none is linked, the old name guesses on Greenhouse/Lever/Ashby.
      Board names tried: the company name and the website name.
      A job counts for a "jobs" signal if its title contains one of that
      signal's phrases. Quote = the job title, link = the job post, date =
@@ -26,7 +27,7 @@ import requests
 
 import net
 from config import load_config
-from sources import comeet_jobs
+from sources import ats_jobs, comeet_jobs
 
 BOARDS = {
     "greenhouse": "https://boards-api.greenhouse.io/v1/boards/{}/jobs",
@@ -77,28 +78,24 @@ def signals_for(c, evidence, cfg):
         rows.append({"company": name, "signal_id": s["id"], "strength": s["strength"], "label": s["label"],
                      "quote": e["signal_quote"], "full_text": e["title"], "date": e["date"], "link": e["url"],
                      "source": f'news: {e["publisher"]} ({e["publisher_site"]})'})
-    # B. jobs
-    site = urlparse(c["website"]).netloc.lower().removeprefix("www.").split(".")[0]
-    slugs = list(dict.fromkeys([re.sub(r"[^a-z0-9]+", "", name.lower()), site]))
-    jobs, board_used = [], ""
-    for b, url in BOARDS.items():
-        for sl in slugs:
-            r = get(url.format(sl), cfg)
-            if r is not None and r.status_code == 200:
-                try:
-                    jobs = jobs_for(b, r.json())
-                except ValueError:
-                    jobs = []
-                if jobs:
-                    board_used = f"{b}/{sl}"
-                    break
-        if jobs:
-            break
-    date_note = ""
-    if not jobs and cfg.get("job_boards", {}).get("comeet", True):
-        jobs, url = comeet_jobs.jobs(c["website"], cfg)
-        if jobs:
-            board_used, date_note = "comeet/" + url.split("/jobs/")[1], ", date = last updated"
+    # B. jobs: first the board the lead links to from its own site, then the old name guesses
+    jobs, board_used, date_note = ats_jobs.jobs(cfg, name, c["website"])
+    if not jobs:
+        site = urlparse(c["website"]).netloc.lower().removeprefix("www.").split(".")[0]
+        slugs = list(dict.fromkeys([re.sub(r"[^a-z0-9]+", "", name.lower()), site]))
+        for b, url in BOARDS.items():
+            for sl in slugs:
+                r = get(url.format(sl), cfg)
+                if r is not None and r.status_code == 200:
+                    try:
+                        jobs = jobs_for(b, r.json())
+                    except ValueError:
+                        jobs = []
+                    if jobs:
+                        board_used = f"{b}/{sl} (name guess)"
+                        break
+            if jobs:
+                break
     for s in cfg["signals"]:
         if s["source_type"] != "jobs":
             continue
