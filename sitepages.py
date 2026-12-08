@@ -40,6 +40,9 @@ def links_of_kind(home_url, html, kind, limit):
             continue
         if path.count("/") > 2:                       # section pages only, not every article
             continue
+        last = path.rstrip("/").split("/")[-1]
+        if last.count("-") > 2:                      # a long slug is an article, not a section page
+            continue
         if re.search(KINDS[kind], path) or re.fullmatch(KINDS[kind] + r"s?", label.lower().strip()):
             if full not in out:
                 out.append(full)

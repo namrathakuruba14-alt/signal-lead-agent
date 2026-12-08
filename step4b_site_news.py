@@ -167,6 +167,19 @@ def collect(cfg, leads):
                          "title": head["title"], "file": file})
             out_text.append(f"### post {pid} | {name} | {when} | {url}\n{squash(body)[:2500]}")
         print(name, "| recent posts:", len(posts), flush=True)
+    # posts found by an earlier run stay while they are recent (a list page may drop or break a link)
+    if path.exists():
+        have = {r["url"] for r in rows}
+        lead_names = {n for n, _ in leads}
+        for r in csv.DictReader(open(path, encoding="utf-8")):
+            f = data / "step3_pages" / r["file"]
+            age = (date.today() - date.fromisoformat(r["published"])).days
+            if r["url"] not in have and r["company"] in lead_names and f.exists() and age <= max_age:
+                rows.append(r)
+                out_text.append(f"### post {r['post_id']} | {r['company']} | {r['published']} | {r['url']}
+"
+                                f"{squash(f.read_text(encoding='utf-8'))[:2500]}")
+    rows.sort(key=lambda r: int(r["post_id"]))
     with open(data / "step4b_posts.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=FIELDS)
         w.writeheader()
