@@ -34,6 +34,16 @@ def write(cfg):
     print(f"{len(out)} posts -> {data / 'step4c_posts.txt'}")
 
 
+def event_date(text, words):
+    """The EVENT date (funding, launch, hire) if the reader quoted the words that state it:
+    returns (yyyymmdd, "event date") when the words are in the text and hold a date, else None."""
+    from step4b_site_news import text_date
+    if not words or squash(words) not in squash(text):
+        return None
+    d = text_date(words)
+    return (d.strftime("%Y%m%d"), "event date") if d else None
+
+
 def check(cfg):
     data = Path(cfg["output"]["data_folder"])
     posts = linkedin_posts.saved(cfg)
@@ -42,7 +52,9 @@ def check(cfg):
     names = set(json.loads(names_file.read_text(encoding="utf-8"))) if names_file.exists() else set()
     answers = json.loads((data / "step4c_answers.json").read_text(encoding="utf-8"))
     rows, log = [], []
-    for company, n, sid, quote in answers:
+    for a in answers:
+        company, n, sid, quote = a[:4]
+        date_words = a[4] if len(a) > 4 else ""
         plist = (posts.get(company) or {}).get("posts", [])
         p = plist[int(n) - 1] if 0 < int(n) <= len(plist) else None
         q = squash(quote)
@@ -52,8 +64,9 @@ def check(cfg):
         log.append({"company": company, "post": n, "signal_id": sid, "result": why})
         if why == "ok":
             s = sigs[sid]
+            when, kind = event_date(p["text"], date_words) or (p["date"].replace("-", ""), "post date")
             rows.append({"company": company, "signal_id": sid, "strength": s["strength"], "label": s["label"],
-                         "quote": q, "full_text": q, "date": p["date"].replace("-", ""), "link": p["url"],
+                         "quote": q, "full_text": q, "date": when, "date_type": kind, "link": p["url"],
                          "source": "LinkedIn company page"})
     path = data / "step4_signals.csv"
     old = [r for r in csv.DictReader(open(path, encoding="utf-8")) if r["source"] != "LinkedIn company page"]

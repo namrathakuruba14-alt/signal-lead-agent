@@ -131,6 +131,8 @@ scoring:
   fit_bonus: 5
   contact_bonus: 2
   weak_tiebreak_only: true
+  recent_days: 30                  # a strong/medium signal this recent ...
+  recent_bonus: 5                  # ... earns this many extra points
   unknown_size_ranks_lower: true   # at equal score, known size ranks first
   signal_max_age_days: 120
 

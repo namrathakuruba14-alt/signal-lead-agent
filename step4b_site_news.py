@@ -16,7 +16,8 @@ Polite: robots.txt respected, one request at a time per site, 5 s apart.
     python step4b_site_news.py collect   fetch pages, write data/<name>/step4b_posts.txt
     python step4b_site_news.py check     check step4b_answers.json, add signals
 Answer format (one list per signal):
-    ["Company", post_id, "signal_id", "exact quote from the post"]
+    ["Company", post_id, "signal_id", "exact quote from the post", "exact words stating the
+     EVENT date" (optional; without it the post date is used and labelled "post date")]
 """
 import csv
 import json
@@ -173,11 +174,11 @@ def collect(cfg, leads):
     seen_before = list(csv.DictReader(open(history, encoding="utf-8"))) if history.exists() else []
     if seen_before:
         have = {r["url"] for r in rows}
-        lead_names = {n for n, _ in leads}
         for r in seen_before:
             f = data / "step3_pages" / r["file"]
             age = (date.today() - date.fromisoformat(r["published"])).days
-            if r["url"] not in have and r["company"] in lead_names and f.exists() and age <= max_age:
+            if r["url"] not in have and f.exists() and age <= max_age:      # any company, so checks
+                                                                         # like the ticker rule keep their evidence
                 rows.append(r)
                 out_text.append(f"### post {r['post_id']} | {r['company']} | {r['published']} | {r['url']}\n"
                                 f"{squash(f.read_text(encoding='utf-8'))[:2500]}")
@@ -198,13 +199,25 @@ def collect(cfg, leads):
     print(f"{len(rows)} posts from the last {max_age} days -> {data / 'step4b_posts.txt'}")
 
 
+def event_date(text, words):
+    """The EVENT date (funding, launch, hire) if the reader quoted the words that state it:
+    returns (yyyymmdd, "event date") when the words are in the text and hold a date, else None."""
+    from step4b_site_news import text_date
+    if not words or squash(words) not in squash(text):
+        return None
+    d = text_date(words)
+    return (d.strftime("%Y%m%d"), "event date") if d else None
+
+
 def check(cfg):
     data = Path(cfg["output"]["data_folder"])
     posts = {int(r["post_id"]): r for r in csv.DictReader(open(data / "step4b_posts.csv", encoding="utf-8"))}
     sigs = {s["id"]: s for s in cfg["signals"]}
     answers = json.loads((data / "step4b_answers.json").read_text(encoding="utf-8"))
     rows, log = [], []
-    for company, pid, sid, quote in answers:
+    for a in answers:
+        company, pid, sid, quote = a[:4]
+        date_words = a[4] if len(a) > 4 else ""
         p = posts.get(int(pid))
         text = squash((data / "step3_pages" / p["file"]).read_text(encoding="utf-8")) if p else ""
         why = ("unknown post" if not p else "wrong company" if p["company"] != company else
@@ -213,8 +226,11 @@ def check(cfg):
         log.append({"company": company, "post_id": pid, "signal_id": sid, "result": why})
         if why == "ok":
             s = sigs[sid]
+            when, kind = event_date(text, date_words) or (p["published"].replace("-", ""), "post date")
+            if date_words and kind == "post date":
+                log[-1]["result"] = "ok (event date words not found: post date used)"
             rows.append({"company": company, "signal_id": sid, "strength": s["strength"], "label": s["label"],
-                         "quote": quote, "full_text": quote, "date": p["published"].replace("-", ""),
+                         "quote": quote, "full_text": quote, "date": when, "date_type": kind,
                          "link": p["url"], "source": f"company site: {urlparse(p['url']).netloc}"})
     path = data / "step4_signals.csv"
     old = [r for r in csv.DictReader(open(path, encoding="utf-8")) if not r["source"].startswith("company site")]

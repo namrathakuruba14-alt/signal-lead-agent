@@ -77,7 +77,7 @@ def guess_confirmed(jobs, website, cfg):
     return False
 
 
-FIELDS = ["company", "signal_id", "strength", "label", "quote", "full_text", "date", "link", "source"]
+FIELDS = ["company", "signal_id", "strength", "label", "quote", "full_text", "date", "date_type", "link", "source"]
 
 
 def signals_for(c, evidence, cfg):
@@ -92,6 +92,7 @@ def signals_for(c, evidence, cfg):
             continue
         rows.append({"company": name, "signal_id": s["id"], "strength": s["strength"], "label": s["label"],
                      "quote": e["signal_quote"], "full_text": e["title"], "date": e["date"], "link": e["url"],
+                     "date_type": "post date",
                      "source": f'news: {e["publisher"]} ({e["publisher_site"]})'})
     # B. jobs: first the board the lead links to from its own site, then the old name guesses
     jobs, board_used, date_note = ats_jobs.jobs(cfg, name, c["website"])
@@ -126,6 +127,7 @@ def signals_for(c, evidence, cfg):
         full = t if len(hits) == 1 else f"{t} (+{len(hits) - 1} more matching jobs)"
         rows.append({"company": name, "signal_id": s["id"], "strength": s["strength"], "label": s["label"],
                      "quote": t, "full_text": full, "date": d or miss, "link": link,
+                     "date_type": "last updated" if "last updated" in date_note else "post date",
                      "source": f"jobs: {board_used}, {len(hits)} matching{date_note}"})
     print(name, "| jobs board:", board_used or "none", "| signals:", len(rows), flush=True)
     return rows
@@ -143,8 +145,10 @@ def run(cfg, names):
     with ThreadPoolExecutor(max_workers=8) as pool:
         for found in pool.map(lambda c: signals_for(c, evidence, cfg), confirmed):
             rows += found
+    for r in rows:
+        r.setdefault("date_type", "post date")
     with open(path, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=FIELDS)
+        w = csv.DictWriter(f, fieldnames=FIELDS, extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)
     print(f"step 4: {len(rows)} signals so far")

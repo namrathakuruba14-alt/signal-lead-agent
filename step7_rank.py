@@ -3,6 +3,8 @@ V2 STEP 7 - SCORE, RANK, FINAL CSV (plain code, reads the config)
 =================================================================
 Score (points from config):
   + points for each DIFFERENT strong / medium signal  (weak = 0)
+  + recent_bonus for each of those whose newest date is under recent_days old
+    (the EVENT date when the text states it, else the post date)
   + fit_bonus if the verdict is "fit"
   + contact_bonus if a buyer is named on a public page
 Ties: known size first (if scoring.unknown_size_ranks_lower), then more weak signals first (tiebreaker only), then newest signal, then name.
@@ -28,10 +30,18 @@ US_OK = {"US", "US office", "US presence"}
 EVENT = {"new_marketing_leader": "New CMO/VP Marketing announced", "funding_round": "Funding round announced",
          "new_category_launch": "Launch announced", "marketing_hire_open": "Marketing role posted",
          "sales_hiring_spree": "Sales hiring posted"}
+def found_by(source):
+    """Which kind of source found a signal: headline, site, jobs or LinkedIn."""
+    return ("headline" if source.startswith("news") else "site" if source.startswith("company site")
+            else "jobs" if source.startswith("jobs") else "LinkedIn" if source.startswith("LinkedIn") else source)
+
+
 def why_now(top, miss):
     """Fixed parts only: signal type + date + publisher + the exact headline words."""
     d = top["date"]
     when = datetime.strptime(d, "%Y%m%d").strftime("%d %b %Y").lstrip("0") if d.isdigit() else "date not found"
+    if d.isdigit() and top.get("date_type") == "post date":
+        when += " (post date)"
     pub = top["source"].removeprefix("news: ").removeprefix("jobs: ").split(" (")[0]
     if "last updated" in top["source"]:                   # Comeet only says when the posting was updated
         return f'Role open on {pub.split(",")[0]}, posting last updated {when}: "{top["full_text"]}"'
@@ -74,8 +84,12 @@ def main():
                     break
         c = {**c, "verdict": verdict, "verdict_rule": rule}
         score, why = 0, []
+        recent_days, bonus = cfg["scoring"].get("recent_days", 30), cfg["scoring"].get("recent_bonus", 0)
         for sid, st in ids.items():
             score += pts[st]; why.append(f"+{pts[st]} {sid}")
+            newest = max((int(s["date"]) for s in strong if s["signal_id"] == sid and s["date"].isdigit()), default=0)
+            if newest and (datetime.now() - datetime.strptime(str(newest), "%Y%m%d")).days <= recent_days:
+                score += bonus; why.append(f"+{bonus} {sid} under {recent_days} days")
         if c["verdict"] == "fit":
             score += cfg["scoring"]["fit_bonus"]; why.append(f'+{cfg["scoring"]["fit_bonus"]} fit')
         if b["buyer_name"] != miss:
@@ -95,6 +109,10 @@ def main():
             "size": c["size"] if c["size"] == miss else f'{c["size"]} ({c["size_source"]}: "{c["size_quote"][:100]}"'
                     + (f' {c["size_link"]})' if c["size_link"].startswith("http") else ")"),
             "size_status": c["size_status"], "size_flag": c["size_flag"], "size_clue": c["size_clue"],
+            "signal_date_type": top.get("date_type", "post date"),
+            "all_signals": " || ".join(
+                f'{s["label"]} | {s["date"] if s["date"].isdigit() else miss} ({s.get("date_type", "post date")}) | '
+                f'{found_by(s["source"])} | {s["link"]}' for s in sorted(mine, key=lambda s: s["date"], reverse=True)),
             "weak_signals_tiebreak": len(weak), "other_signals": len(mine) - 1,
             "score_reasons": "; ".join(why), "fit_rule": c["verdict_rule"],
         })
@@ -118,6 +136,7 @@ def main():
             for k in ("signal_quote", "size_clue", "buyer_quote"):
                 if r[k] not in ("", miss):
                     r[k] = HIDDEN
+            r["all_signals"] = " || ".join(" | ".join(part.split(" | ")[:3]) for part in l["all_signals"].split(" || "))
             if r["us_location"].startswith("location from news"):
                 r["us_location"] = f"location from news: {HIDDEN}"
             if r["buyer_name"] != miss:

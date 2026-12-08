@@ -86,8 +86,9 @@ def run_actor(cfg, todo, cap_usd):
         item = next((i for i in items if slug in json.dumps(i).lower()), None)
         have[name] = {"fetched": time.time(), "linkedin_url": url, "item": company_only(item)}
     (Path(cfg["output"]["data_folder"]) / "linkedin_company.json").write_text(json.dumps(have, indent=1), encoding="utf-8")
-    time.sleep(10)                                      # usage figures update with a short delay
-    after, _ = credit_used(tok)
+    time.sleep(15)                      # the run's own cost record is final a few seconds after it ends
+    run = requests.get(f"{APIFY}/actor-runs/{run['id']}", headers=h, timeout=60).json()["data"]
+    after, _ = credit_used(tok)         # the monthly balance can lag: report the run's own cost
     return run.get("usageTotalUsd"), before, after, run["status"]
 
 
