@@ -3,7 +3,8 @@ V2 STEP 4b - SIGNALS FROM EACH LEAD'S OWN NEWS / BLOG / PRESS PAGES
 ===================================================================
 For every lead (after ranking):
   1. find its news, newsroom, press or blog page on its OWN site (sitepages.py)
-  2. follow links from that page to individual posts on the same site
+  2. read the post dates shown on that list page; open only posts from the
+     last N days (or with no date on the list). Leads run in parallel.
   3. keep only posts whose publish date (from the page's own date tag:
      article:published_time, <time datetime>, or datePublished) is within
      site_news.max_age_days (config, default 30). No date found = not used.
@@ -62,49 +63,110 @@ def post_links(index_url, html, limit):
         if p.netloc.removeprefix("www.") != base.netloc.removeprefix("www.") or full.rstrip("/") == index_url.rstrip("/"):
             continue
         path = p.path.lower()
-        if re.search(r"/(tag|tags|category|categories|author|page)/", path) or not re.search(r"[a-z0-9]-[a-z0-9]", path.split("/")[-1]):
+        if re.search(r"author|/(tag|tags|category|categories|page|team|people)/", path) or not re.search(r"[a-z0-9]-[a-z0-9]", path.split("/")[-1]):
             continue                                       # posts have a slug like /blog/our-new-thing
         if re.search(r"(news|press|blog|media|announcement|insight|resources|post|article)", path) and full not in out:
             out.append(full)
     return out[:limit]
 
 
+TEXT_DATE = re.compile(r"\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]*\.? (\d{1,2}),? (\d{4})\b"
+                       r"|\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)[a-z]* (\d{4})\b"
+                       r"|\b(\d{4})-(\d{2})-(\d{2})(?!\d)")
+
+
+def text_date(text):
+    m = TEXT_DATE.search(text or "")
+    if not m:
+        return None
+    g = m.groups()
+    try:
+        if g[0]:
+            return datetime.strptime(f"{g[0][:3]} {g[1]} {g[2]}", "%b %d %Y").date()
+        if g[3]:
+            return datetime.strptime(f"{g[4][:3]} {g[3]} {g[5]}", "%b %d %Y").date()
+        return date(int(g[6]), int(g[7]), int(g[8]))
+    except ValueError:
+        return None
+
+
+def list_dates(index_url, html):
+    """Dates the LIST page shows next to each post link: {url: date}."""
+    from bs4 import BeautifulSoup
+    soup = BeautifulSoup(html, "html.parser")
+    found = {}
+    for a in soup.find_all("a", href=True):
+        url = urljoin(index_url, a["href"]).split("#")[0].split("?")[0].rstrip("/")
+        node = a
+        for _ in range(4):                              # look in the link's card, up to 4 levels up
+            t = node.find("time") if hasattr(node, "find") else None
+            when = None
+            if t is not None:
+                when = text_date(t.get("datetime", "")) or text_date(t.get_text(" "))
+            when = when or text_date(node.get_text(" ", strip=True)[:400])
+            if when:
+                found.setdefault(url, when)
+                break
+            node = node.parent
+            if node is None:
+                break
+    return found
+
+
+def posts_for(cfg, name, max_age, per_site):
+    """Recent posts of one lead: [(url, date, html)]. Runs in parallel with other leads."""
+    out, seen = [], set()
+    indexes = {u.rstrip("/") for _, u in sitepages.pages_for(cfg, name, "news")}
+    for _, index_url in sitepages.pages_for(cfg, name, "news"):
+        try:
+            idx = net.get(index_url, cfg)
+        except Exception:
+            continue
+        dates = list_dates(idx.url, idx.text)
+        for url in post_links(idx.url, idx.text, per_site):
+            if url in seen or url in indexes:
+                continue                                # a list page is not a post
+            seen.add(url)
+            listed = dates.get(url)
+            if listed and (date.today() - listed).days > max_age:
+                continue                                # list page says it is old: never opened
+            try:
+                if not allowed(url, cfg):
+                    continue
+                r = net.get(url, cfg)
+            except Exception:
+                continue
+            if r.status_code != 200:
+                continue
+            when = published(r.text) or listed           # the post's own date tag wins
+            if when and (date.today() - when).days <= max_age:
+                out.append((r.url, when, r.text))
+    return out
+
+
 def collect(cfg, leads):
+    from concurrent.futures import ThreadPoolExecutor
     data = Path(cfg["output"]["data_folder"])
     opts = cfg.get("site_news", {})
     max_age, per_site = opts.get("max_age_days", 30), opts.get("posts_per_site", 8)
     sitepages.run(cfg, leads, "news")
+    # keep earlier post numbers, so earlier answers still point at the right post
+    path = data / "step4b_posts.csv"
+    ids = {r["url"]: int(r["post_id"]) for r in csv.DictReader(open(path, encoding="utf-8"))} if path.exists() else {}
+    with ThreadPoolExecutor(max_workers=cfg.get("run", {}).get("parallel_sites", 8)) as pool:
+        found = list(pool.map(lambda lead: posts_for(cfg, lead[0], max_age, per_site), leads))
     rows, out_text = [], []
-    for name, website in leads:
-        seen = set()
-        for _, index_url in sitepages.pages_for(cfg, name, "news"):
-            try:
-                idx = net.get(index_url, cfg)
-            except Exception:
-                continue
-            for url in post_links(idx.url, idx.text, per_site):
-                if url in seen:
-                    continue
-                seen.add(url)
-                try:
-                    if not allowed(url, cfg):
-                        continue
-                    r = net.get(url, cfg)
-                except Exception:
-                    continue
-                if r.status_code != 200:
-                    continue
-                when = published(r.text)
-                if not when or (date.today() - when).days > max_age:
-                    continue
-                head, body, _ = clean_page(r.text)
-                pid = len(rows) + 1
-                file = f"{slug(name)}_post_{pid}.txt"
-                (data / "step3_pages" / file).write_text(page_file_text(head, body), encoding="utf-8")
-                rows.append({"post_id": pid, "company": name, "url": r.url, "published": when.isoformat(),
-                             "title": head["title"], "file": file})
-                out_text.append(f"### post {pid} | {name} | {when} | {r.url}\n{squash(body)[:2500]}")
-        print(name, "| recent posts:", sum(1 for x in rows if x["company"] == name), flush=True)
+    for (name, _), posts in zip(leads, found):
+        for url, when, html in posts:
+            pid = ids.get(url) or max(list(ids.values()) + [0]) + 1
+            ids[url] = pid
+            head, body, _ = clean_page(html)
+            file = f"{slug(name)}_post_{pid}.txt"
+            (data / "step3_pages" / file).write_text(page_file_text(head, body), encoding="utf-8")
+            rows.append({"post_id": pid, "company": name, "url": url, "published": when.isoformat(),
+                         "title": head["title"], "file": file})
+            out_text.append(f"### post {pid} | {name} | {when} | {url}\n{squash(body)[:2500]}")
+        print(name, "| recent posts:", len(posts), flush=True)
     with open(data / "step4b_posts.csv", "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, fieldnames=FIELDS)
         w.writeheader()
