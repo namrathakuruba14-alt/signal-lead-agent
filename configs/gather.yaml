@@ -141,6 +141,10 @@ site_news:                   # step 4b: the lead's own news/blog/press pages
   max_age_days: 30
   posts_per_site: 8
 
+linkedin_posts:               # step 4c: posts on the leads' LinkedIn COMPANY pages (paid)
+  max_posts_per_company: 10
+  cap_usd: 0.50
+
 run:
   target_leads: 20           # stop once this many fit + maybe leads exist
   first_batch: 30            # companies processed in the first round
