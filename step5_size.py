@@ -3,7 +3,8 @@ V2 STEP 5a - COMPANY SIZE (any config). A number only from something that states
 ===================================================================================
 For every confirmed company, in this order, stopping at the first that works:
   0. USER      configs/<name>_added_sizes.yaml        "size added by user"
-  1. OWN PAGES the saved homepage/About states its headcount  "size from page"
+  1. OWN PAGES homepage, About, careers, team or company pages state the
+               headcount ("we are 150 people", "a team of 80")  "size from page"
   2. TICKER    a page or headline shows a stock ticker next to the name
   3. WIKIPEDIA the article mentions the verified web address and has an
                employee count                          "size from page"
@@ -40,6 +41,7 @@ import requests
 import yaml
 
 import net
+import sitepages
 from pagetext import clean_page
 from step3_websites import allowed, apify_search, credit_used, token
 
@@ -70,7 +72,10 @@ def own_page_size(name, text):
         rf"\b{n} (?:has|employs|is a team of)\b|\b{n} by numbers\b)"
         r"[^.!?]{0,40}?\b" + NUM + r"(?i:employees|team members|people|professionals)\b")
     worldwide = re.compile(r"\b" + NUM + r"(?i:employees|team members) (?i:worldwide|around the world|across the globe)")
-    for rx in (about_us, worldwide):
+    team_of = re.compile(r"(?i:\b(?:a|our) (?:global |growing |diverse )?team of )" + NUM +
+                         r"(?i:employees|team members|people|professionals|experts|engineers|innovators)?")
+    stat_tile = re.compile(r"\b" + NUM + r"(?i:team members)\b")         # "30+ Team Members" counter
+    for rx in (about_us, worldwide, team_of, stat_tile):
         m = rx.search(text)
         if m:
             return num(m.group(1)), m.group(0)
@@ -272,6 +277,7 @@ def run(cfg, names):
 
         pages = [((data / "step3_pages" / s[k]).read_text(encoding="utf-8"),
                   s["website"] if k == "home_file" else s["about_url"]) for k in ("home_file", "about_file") if s[k]]
+        pages += sitepages.pages_for(cfg, name, "company")          # careers, team, company pages
         ticker = ticker_check(name, pages + [(e["title"], e["url"]) for e in evidence.get(name, [])])
         own = next(((o, link) for o, link in ((own_page_size(name, " ".join(t.split())), l) for t, l in pages) if o), None)
         if name in added:
