@@ -90,11 +90,11 @@ def own_page_size(name, text):
 def ticker_check(name, texts):
     """texts: list of (text, link). The ticker must belong to THIS company: its name right before it,
     as in "Mitek Systems, Inc. (NASDAQ: MITK)". An investor's ticker nearby does not count."""
-    own = re.compile(r"(?<![A-Za-z0-9])" + re.escape(name.split()[0]) + r"(?![A-Za-z0-9.])[\w ,.&'’-]{0,30}?\(\s*$", re.I)
+    own = re.compile(r"(?<![A-Za-z0-9])" + re.escape(name.split()[0]) + r"(?![A-Za-z0-9.])[\w ,.&'’-]{0,50}?\(\s*$", re.I)
     for text, link in texts:
         text = " ".join(text.split())
         for m in TICKER.finditer(text):
-            if own.search(text[max(0, m.start() - 45): m.start()]):
+            if own.search(text[max(0, m.start() - 70): m.start()]):
                 return text[max(0, m.start() - 80): m.end() + 40], link
     return None
 
